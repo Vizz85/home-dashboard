@@ -1,0 +1,52 @@
+# Italian texts shown on the display and in the web app.
+# Keys are English; values are what people read.
+
+weekdays = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"]
+weekdays_short = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"]
+months = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+
+[ui]
+today = "Oggi"
+tomorrow = "Domani"
+all_day = "Tutto il giorno"
+until = "fino alle %s"
+from = "dalle %s"
+no_events = "Nessun impegno"
+now = "In corso"
+in_minutes = "tra %d min"
+in_hours = "tra %d h"
+weather_unavailable = "Meteo non disponibile"
+rain = "pioggia %d%%"
+calendar_stale = "%s: non aggiornato dalle %s"
+calendar_never = "%s: non ancora caricato"
+weather_stale = "Meteo aggiornato alle %s"
+
+[weather]
+0 = "Sereno"
+1 = "Quasi sereno"
+2 = "Poco nuvoloso"
+3 = "Coperto"
+45 = "Nebbia"
+48 = "Nebbia con brina"
+51 = "Pioviggine debole"
+53 = "Pioviggine"
+55 = "Pioviggine intensa"
+56 = "Pioviggine gelata"
+57 = "Pioviggine gelata intensa"
+61 = "Pioggia debole"
+63 = "Pioggia"
+65 = "Pioggia forte"
+66 = "Pioggia gelata"
+67 = "Pioggia gelata forte"
+71 = "Neve debole"
+73 = "Neve"
+75 = "Neve forte"
+77 = "Nevischio"
+80 = "Rovesci deboli"
+81 = "Rovesci"
+82 = "Rovesci violenti"
+85 = "Rovesci di neve"
+86 = "Forti rovesci di neve"
+95 = "Temporale"
+96 = "Temporale con grandine"
+99 = "Temporale con grandine forte"

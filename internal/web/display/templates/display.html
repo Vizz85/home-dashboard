@@ -1,0 +1,112 @@
+{{define "page"}}<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/display.css?v={{.Version}}">
+</head>
+<body data-version="{{.Version}}" data-timezone="{{.Timezone}}">
+{{template "icons"}}
+<main class="layout">
+  <aside class="side">
+    <div id="frag-header">{{template "header" .Header}}</div>
+    <div id="frag-weather">{{template "weather" .Weather}}</div>
+  </aside>
+  <section class="main" id="frag-agenda">{{template "agenda" .Agenda}}</section>
+</main>
+<script src="/static/display.js?v={{.Version}}"></script>
+</body>
+</html>{{end}}
+
+{{define "header"}}
+<div class="clock" id="clock">{{.Time}}</div>
+<div class="date">{{.Date}}</div>
+{{end}}
+
+{{define "weather"}}
+<div class="weather">
+{{if .Available}}
+  <div class="now">
+    <svg class="wx wx-{{.Kind}}" aria-hidden="true"><use href="#wx-{{.Kind}}"/></svg>
+    <div>
+      <div class="temp">{{.Temp}}</div>
+      <div class="desc">{{.Text}}</div>
+    </div>
+  </div>
+  <ol class="days">
+  {{range .Days}}
+    <li>
+      <div class="label">{{.Label}}</div>
+      <svg class="wx small wx-{{.Kind}}" aria-label="{{.Text}}"><use href="#wx-{{.Kind}}"/></svg>
+      <div class="range"><span class="max">{{.Max}}</span> <span class="min">{{.Min}}</span></div>
+      {{if .Rain}}<div class="rain">{{.Rain}}</div>{{end}}
+    </li>
+  {{end}}
+  </ol>
+{{end}}
+{{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+</div>
+{{end}}
+
+{{define "agenda"}}
+<div class="agenda">
+{{range .Days}}
+  <section class="day">
+    <h2>{{.Title}}{{if .Date}} <span class="date">{{.Date}}</span>{{end}}</h2>
+    {{if .Empty}}<p class="empty">{{.Empty}}</p>{{end}}
+    <ul class="events">
+    {{range .Events}}
+      <li class="event cal-{{.Color}} {{.State}}">
+        <div class="when">{{.Time}}{{if .Badge}} <span class="badge">{{.Badge}}</span>{{end}}</div>
+        <div class="title">{{.Title}}</div>
+        <div class="meta">{{.Calendar}}{{if .Location}} · {{.Location}}{{end}}</div>
+      </li>
+    {{end}}
+    </ul>
+  </section>
+{{end}}
+</div>
+{{if .Warnings}}<footer class="warnings">{{range .Warnings}}<span>{{.}}</span>{{end}}</footer>{{end}}
+{{end}}
+
+{{define "icons"}}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <path id="cloud" d="M18 48h28a11 11 0 0 0 1-22 15 15 0 0 0-29-3 12.5 12.5 0 0 0 0 25z"/>
+  </defs>
+  <symbol id="wx-clear" viewBox="0 0 64 64">
+    <circle style="fill:var(--sun);stroke:var(--sun)" cx="32" cy="32" r="12"/>
+    <g style="fill:none;stroke:var(--sun)" stroke-width="4" stroke-linecap="round">
+      <path d="M32 6v8M32 50v8M6 32h8M50 32h8M13.6 13.6l5.7 5.7M44.7 44.7l5.7 5.7M13.6 50.4l5.7-5.7M44.7 19.3l5.7-5.7"/>
+    </g>
+  </symbol>
+  <symbol id="wx-partly" viewBox="0 0 64 64">
+    <circle style="fill:var(--sun);stroke:var(--sun)" cx="22" cy="22" r="10"/>
+    <g style="fill:none;stroke:var(--sun)" stroke-width="3.5" stroke-linecap="round"><path d="M22 4v5M4 22h5M9.3 9.3l3.5 3.5M34.7 9.3l-3.5 3.5"/></g>
+    <use href="#cloud" style="fill:var(--cloud)" transform="translate(6 6) scale(.9)"/>
+  </symbol>
+  <symbol id="wx-cloudy" viewBox="0 0 64 64"><use href="#cloud" style="fill:var(--cloud)"/></symbol>
+  <symbol id="wx-fog" viewBox="0 0 64 64">
+    <use href="#cloud" style="fill:var(--cloud)" transform="translate(0 -8)"/>
+    <g style="stroke:var(--cloud);fill:none" stroke-width="4" stroke-linecap="round"><path d="M12 48h40M18 56h28"/></g>
+  </symbol>
+  <symbol id="wx-drizzle" viewBox="0 0 64 64">
+    <use href="#cloud" style="fill:var(--cloud)" transform="translate(0 -8)"/>
+    <g style="stroke:var(--drop);fill:none" stroke-width="4" stroke-linecap="round"><path d="M22 48v2M32 50v2M42 48v2"/></g>
+  </symbol>
+  <symbol id="wx-rain" viewBox="0 0 64 64">
+    <use href="#cloud" style="fill:var(--cloud)" transform="translate(0 -8)"/>
+    <g style="stroke:var(--drop);fill:none" stroke-width="4" stroke-linecap="round"><path d="M22 46l-3 10M33 46l-3 10M44 46l-3 10"/></g>
+  </symbol>
+  <symbol id="wx-snow" viewBox="0 0 64 64">
+    <use href="#cloud" style="fill:var(--cloud)" transform="translate(0 -8)"/>
+    <g style="fill:#fff"><circle cx="21" cy="50" r="3"/><circle cx="32" cy="56" r="3"/><circle cx="43" cy="50" r="3"/></g>
+  </symbol>
+  <symbol id="wx-storm" viewBox="0 0 64 64">
+    <use href="#cloud" style="fill:var(--cloud)" transform="translate(0 -8)"/>
+    <path style="fill:var(--sun)" d="M34 42l-8 12h7l-3 9 10-13h-7l3-8z"/>
+  </symbol>
+</svg>
+{{end}}

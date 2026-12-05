@@ -1,0 +1,101 @@
+/* Wall display, designed for 1920×1080 and reading from about 3 metres. */
+:root {
+  --bg: #0e1014;
+  --panel: #171a20;
+  --text: #f3f4f6;
+  --muted: #9aa1ab;
+  --faint: #5d636c;
+  --sun: #ffc94d;
+  --cloud: #c9ced6;
+  --drop: #6cb6ff;
+  --now: #2b3a4f;
+  --cal-blue: #5aa9ff;
+  --cal-green: #57d18c;
+  --cal-orange: #ffa552;
+  --cal-purple: #b58cff;
+  --cal-red: #ff6b6b;
+  --cal-teal: #3fd0c9;
+  --cal-yellow: #f5d547;
+  --cal-gray: #8b939e;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, "Noto Sans", "DejaVu Sans", sans-serif;
+  overflow: hidden;
+  cursor: none;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 600px 1fr;
+  gap: 48px;
+  height: 100vh;
+  padding: 48px 56px;
+}
+
+/* Left column: clock, date, weather */
+.side { display: flex; flex-direction: column; gap: 40px; }
+.clock { font-size: 168px; font-weight: 600; line-height: 1; letter-spacing: -4px; font-variant-numeric: tabular-nums; }
+.date { font-size: 44px; color: var(--muted); margin-top: 12px; }
+
+.weather .now { display: flex; align-items: center; gap: 28px; }
+.weather .temp { font-size: 104px; font-weight: 600; line-height: 1; }
+.weather .desc { font-size: 34px; color: var(--muted); margin-top: 8px; }
+.wx { width: 150px; height: 150px; flex: none; }
+.wx.small { width: 64px; height: 64px; }
+/* Icon colours are set inline in the <symbol>s (with the CSS variables),
+   because selectors do not reach into <use> shadow trees. */
+
+.weather .days {
+  list-style: none; margin: 40px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+}
+.weather .days li { background: var(--panel); border-radius: 16px; padding: 16px 8px; text-align: center; }
+.weather .days .label { font-size: 28px; color: var(--muted); }
+.weather .days .range { font-size: 30px; }
+.weather .days .min { color: var(--muted); }
+.weather .days .rain { font-size: 22px; color: var(--drop); margin-top: 4px; }
+.note { font-size: 24px; color: var(--faint); }
+
+/* Right column: agenda */
+.main { overflow: hidden; display: flex; flex-direction: column; }
+.agenda { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 40px; flex: 1; min-height: 0; }
+.day { min-height: 0; overflow: hidden; }
+.day h2 { font-size: 46px; margin: 0 0 20px; font-weight: 600; }
+.day h2 .date { font-size: 28px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+.empty { font-size: 34px; color: var(--faint); }
+
+.events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.event {
+  background: var(--panel);
+  border-left: 10px solid var(--cal-gray);
+  border-radius: 14px;
+  padding: 14px 20px;
+}
+.event .when { font-size: 28px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.event .title { font-size: 40px; font-weight: 600; line-height: 1.15; margin: 2px 0; }
+.event .meta { font-size: 24px; color: var(--faint); }
+.event .badge {
+  display: inline-block; margin-left: 10px; padding: 2px 12px; border-radius: 999px;
+  background: var(--text); color: var(--bg); font-size: 22px; font-weight: 600; vertical-align: 3px;
+}
+.event.past { opacity: .35; }
+.event.now { background: var(--now); }
+.event.soon .badge { background: var(--sun); }
+
+.cal-blue { border-left-color: var(--cal-blue); }
+.cal-green { border-left-color: var(--cal-green); }
+.cal-orange { border-left-color: var(--cal-orange); }
+.cal-purple { border-left-color: var(--cal-purple); }
+.cal-red { border-left-color: var(--cal-red); }
+.cal-teal { border-left-color: var(--cal-teal); }
+.cal-yellow { border-left-color: var(--cal-yellow); }
+.cal-gray { border-left-color: var(--cal-gray); }
+
+.warnings { margin-top: 16px; font-size: 22px; color: var(--faint); display: flex; gap: 24px; }

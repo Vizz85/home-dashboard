@@ -5,3 +5,4 @@
 *.png binary
 *.jpg binary
 *.ico binary
+*.ics text eol=crlf  # RFC 5545 line endings

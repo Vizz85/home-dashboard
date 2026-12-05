@@ -6,11 +6,23 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
+	"github.com/Vizz85/home-dashboard/internal/adapter/ics"
+	"github.com/Vizz85/home-dashboard/internal/adapter/openmeteo"
+	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/weather"
+	"github.com/Vizz85/home-dashboard/internal/i18n"
+	"github.com/Vizz85/home-dashboard/internal/platform/bus"
+	"github.com/Vizz85/home-dashboard/internal/platform/clock"
 	"github.com/Vizz85/home-dashboard/internal/platform/config"
+	"github.com/Vizz85/home-dashboard/internal/platform/scheduler"
+	"github.com/Vizz85/home-dashboard/internal/web/display"
+	"github.com/Vizz85/home-dashboard/internal/web/sse"
 )
 
 // Options are the command-line settings of `home-dashboard serve`.
@@ -21,30 +33,109 @@ type Options struct {
 	Version     string
 }
 
+// agendaHorizonDays is how far ahead calendars are expanded. It covers the
+// display and leaves room for checklists that look at tomorrow.
+const agendaHorizonDays = 7
+
 // Run starts the server and blocks until ctx is cancelled.
 func Run(ctx context.Context, opts Options) error {
 	settings, problems, err := config.LoadSettings(opts.ConfigDir)
 	if err != nil {
 		return err
 	}
-	for _, w := range problems.Warnings {
-		slog.Warn("settings", "problem", w)
-	}
+	logWarnings("settings", problems)
 	if err := problems.Err(); err != nil {
 		return fmt.Errorf("invalid settings: %w", err)
 	}
-	_ = settings
+
+	secrets, err := loadSecrets(opts.SecretsFile)
+	if err != nil {
+		return err
+	}
+
+	loc := settings.TimeLocation()
+	clk := clock.System{}
+	events := bus.New()
+	publish := events.Publish
+
+	agendaSvc := agenda.NewService(calendars(settings, secrets, loc), clk, loc, agendaHorizonDays, publish)
+	weatherSvc := weather.NewService(
+		openmeteo.New(settings.Location.Latitude, settings.Location.Longitude, loc, nil),
+		clk, publish)
+
+	go scheduler.Every(ctx, "calendars", settings.Refresh.Calendars.Duration, agendaSvc.Refresh)
+	go scheduler.Every(ctx, "weather", settings.Refresh.Weather.Duration, weatherSvc.Refresh)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprintf(w, "ok %s\n", opts.Version)
 	})
+	mux.Handle("GET /events", &sse.Handler{Bus: events, Version: opts.Version})
+	(&display.Handler{
+		Agenda:     agendaSvc,
+		Weather:    weatherSvc,
+		Clock:      clk,
+		Translator: i18n.Italian(),
+		Location:   loc,
+		AgendaDays: settings.Display.AgendaDays,
+		Version:    opts.Version,
+	}).Register(mux)
 
 	return serveHTTP(ctx, opts.Addr, mux)
 }
 
+// loadSecrets reads the secrets file. A missing file is not fatal: the
+// display still shows weather and the clock, and logs say what is missing.
+func loadSecrets(path string) (config.Secrets, error) {
+	secrets, problems, err := config.LoadSecrets(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		slog.Warn("secrets file not found; calendars are disabled", "path", path)
+		return config.Secrets{}, nil
+	}
+	if err != nil {
+		return secrets, err
+	}
+	logWarnings("secrets", problems)
+	return secrets, nil
+}
+
+// calendars builds the agenda sources in the order of the settings.
+// Calendars without an address in the secrets file are skipped with a warning.
+func calendars(s config.Settings, secrets config.Secrets, loc *time.Location) []agenda.Calendar {
+	var out []agenda.Calendar
+	for _, id := range s.CalendarIDs() {
+		c := s.Calendars[id]
+		sec, ok := secrets.Calendars[id]
+		if !ok || sec.URL == "" {
+			slog.Warn("calendar has no url in the secrets file; skipped", "calendar", id)
+			continue
+		}
+		out = append(out, agenda.Calendar{
+			ID:      id,
+			Label:   c.Label,
+			Color:   c.Color,
+			Visible: c.Visible(),
+			Source:  ics.New(sec.URL, nil, loc),
+		})
+	}
+	return out
+}
+
+func logWarnings(source string, p config.Problems) {
+	for _, w := range p.Warnings {
+		slog.Warn(source, "problem", w)
+	}
+}
+
 func serveHTTP(ctx context.Context, addr string, h http.Handler) error {
-	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		// Requests inherit ctx, so open /events streams end on shutdown
+		// instead of holding it up.
+		BaseContext: func(net.Listener) context.Context { return ctx },
+	}
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("listening", "addr", addr)
