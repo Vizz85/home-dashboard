@@ -98,4 +98,17 @@ html, body {
 .cal-yellow { border-left-color: var(--cal-yellow); }
 .cal-gray { border-left-color: var(--cal-gray); }
 
+/* Active lists: shown instead of tomorrow, readable by a child from across the room. */
+.lists { display: flex; flex-direction: column; gap: 24px; min-height: 0; overflow: hidden; }
+.list { background: var(--panel); border-radius: 20px; padding: 24px 28px; }
+.list h2 { font-size: 46px; margin: 0; font-weight: 600; }
+.list .sub { font-size: 26px; color: var(--muted); margin: 4px 0 16px; }
+.list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.list li { font-size: 38px; line-height: 1.2; display: flex; align-items: center; gap: 18px; }
+.list li .emoji { width: 52px; flex: none; text-align: center; font-size: 40px; }
+.emoji { font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif; }
+/* With two lists, keep both visible. */
+.lists:has(.list + .list) .list li { font-size: 32px; }
+.lists:has(.list + .list) .list h2 { font-size: 38px; }
+
 .warnings { margin-top: 16px; font-size: 22px; color: var(--faint); display: flex; gap: 24px; }

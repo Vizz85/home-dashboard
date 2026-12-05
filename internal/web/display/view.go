@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 )
@@ -39,10 +40,26 @@ type WeatherDayView struct {
 	Rain  string
 }
 
-// AgendaView lists the events of the next days.
+// AgendaView lists the events of the next days and the active lists.
+// While lists are active they take the place of the days after today.
 type AgendaView struct {
 	Days     []AgendaDayView
+	Lists    []ListView
 	Warnings []string
+}
+
+// ListView is an active checklist or routine.
+type ListView struct {
+	Name     string
+	Icon     string // emoji
+	Subtitle string
+	Items    []ListItemView
+}
+
+// ListItemView is one line of a list.
+type ListItemView struct {
+	Text string
+	Icon string // emoji, may be empty
 }
 
 // AgendaDayView is one day block.
@@ -203,4 +220,21 @@ func degrees(c float64) string {
 		r = 0 // avoid "-0°"
 	}
 	return fmt.Sprintf("%.0f°", r)
+}
+
+func (v views) lists(active []lists.List) []ListView {
+	var out []ListView
+	for _, l := range active {
+		lv := ListView{Name: l.Name, Icon: lists.Icon(l.Icon)}
+		if l.Event != nil {
+			lv.Subtitle = v.tr.T("list_event", l.Event.Title, i18n.Clock(l.Event.Start.In(v.loc)))
+		} else {
+			lv.Subtitle = v.tr.T("until", i18n.Clock(l.Until.In(v.loc)))
+		}
+		for _, it := range l.Items {
+			lv.Items = append(lv.Items, ListItemView{Text: it.Text, Icon: lists.Icon(it.Icon)})
+		}
+		out = append(out, lv)
+	}
+	return out
 }

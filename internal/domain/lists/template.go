@@ -1,9 +1,9 @@
 // Package lists models list templates: routines and checklists that are
 // generated from a trigger and contain items with optional conditions.
 //
-// This file covers parsing and validation, used by `home-dashboard validate`
-// in the configuration repository's CI. Generating the lists of the day comes
-// in a later phase.
+// template.go covers parsing and validation, used by `home-dashboard
+// validate` in the configuration repository's CI; engine.go decides which
+// lists are active at a given moment.
 package lists
 
 import (
@@ -41,11 +41,36 @@ type Trigger struct {
 	Days       []string `toml:"days"`
 	From       string   `toml:"from"`
 	To         string   `toml:"to"`
-	PausedBy   string   `toml:"paused_by"`
+	PausedBy   Names    `toml:"paused_by"`
 	Keyword    string   `toml:"keyword"`
 	ShowBefore string   `toml:"show_before"`
 	Calendar   string   `toml:"calendar"`
 	Date       string   `toml:"date"`
+}
+
+// Names is a list of ids that may be written as a single string
+// (paused_by = "holidays") or as a list (paused_by = ["holidays", "public"]).
+type Names []string
+
+// UnmarshalTOML implements toml.Unmarshaler.
+func (n *Names) UnmarshalTOML(v any) error {
+	switch x := v.(type) {
+	case string:
+		*n = Names{x}
+		return nil
+	case []any:
+		out := make(Names, 0, len(x))
+		for _, e := range x {
+			s, ok := e.(string)
+			if !ok {
+				return fmt.Errorf("expected a string or a list of strings")
+			}
+			out = append(out, s)
+		}
+		*n = out
+		return nil
+	}
+	return fmt.Errorf("expected a string or a list of strings")
 }
 
 // Item is one line of a list.
@@ -245,9 +270,15 @@ func (t Template) Validate(calendars map[string]bool) Problems {
 	if len(t.Items) == 0 {
 		p.errorf("at least one item is required")
 	}
+	if t.Icon != "" && !KnownIcon(t.Icon) {
+		p.warningf("icon %q is unknown and will not be shown (known: %s)", t.Icon, strings.Join(IconNames(), ", "))
+	}
 	for i, it := range t.Items {
 		if strings.TrimSpace(it.Text) == "" {
 			p.errorf("items[%d]: text is required", i)
+		}
+		if it.Icon != "" && !KnownIcon(it.Icon) {
+			p.warningf("items[%d]: icon %q is unknown and will not be shown", i, it.Icon)
 		}
 		if it.When != nil {
 			validateCondition(&p, fmt.Sprintf("items[%d].when", i), it.When, calendars)
@@ -272,8 +303,10 @@ func (t Template) validateTrigger(p *Problems, calendars map[string]bool) {
 		}
 		checkDays(p, "trigger.days", tr.Days)
 		checkWindow()
-		if tr.PausedBy != "" && !calendars[tr.PausedBy] {
-			p.errorf("trigger.paused_by: calendar %q is not defined in settings.toml", tr.PausedBy)
+		for _, id := range tr.PausedBy {
+			if !calendars[id] {
+				p.errorf("trigger.paused_by: calendar %q is not defined in settings.toml", id)
+			}
 		}
 	case "event":
 		if strings.TrimSpace(tr.Keyword) == "" {
@@ -337,7 +370,16 @@ func validateCondition(p *Problems, path string, c *Condition, calendars map[str
 			validateCondition(p, fmt.Sprintf("%s.of[%d]", path, i), child, calendars)
 		}
 	case "weather":
-		p.warningf("%s: weather conditions are planned for a later version and are ignored for now", path)
+		if len(c.Params) == 0 {
+			p.errorf("%s: weather needs at least one of %s", path, strings.Join(weatherParams, ", "))
+		}
+		for k, v := range c.Params {
+			if !contains(weatherParams, k) {
+				p.errorf("%s: unknown weather parameter %q (use %s)", path, k, strings.Join(weatherParams, ", "))
+			} else if _, ok := number(v); !ok {
+				p.errorf("%s: %s must be a number", path, k)
+			}
+		}
 	case "":
 		p.errorf("%s: type is required", path)
 	default:
@@ -358,4 +400,29 @@ func checkDays(p *Problems, path string, days []string) {
 			p.errorf("%s: %q is not a valid day (%s)", path, d, strings.Join(Weekdays, " "))
 		}
 	}
+}
+
+// weatherParams are the parameters of a weather condition. They compare with
+// today's forecast: the minimum temperature, the maximum temperature and the
+// highest probability of precipitation.
+var weatherParams = []string{"temperature_below", "temperature_above", "rain_probability_above"}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// number converts a TOML number (int64 or float64) to float64.
+func number(v any) (float64, bool) {
+	switch x := v.(type) {
+	case int64:
+		return float64(x), true
+	case float64:
+		return x, true
+	}
+	return 0, false
 }

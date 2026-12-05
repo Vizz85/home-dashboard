@@ -48,11 +48,12 @@
     }
   });
   events.addEventListener("agenda", () => load("agenda"));
-  events.addEventListener("weather", () => load("weather"));
+  events.addEventListener("weather", () => { load("weather"); load("agenda"); }); // lists use the forecast
+  events.addEventListener("lists", () => load("agenda"));
   events.onerror = () => { reconnecting = true; };
 
   tick();
   setInterval(tick, 1000);
-  // "In corso" and "tra 25 min" depend on the time, not only on changes.
+  // "In corso", "tra 25 min" and the lists depend on the time, not only on changes.
   setInterval(() => load("agenda"), 60 * 1000);
 })();

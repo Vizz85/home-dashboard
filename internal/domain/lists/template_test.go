@@ -88,6 +88,11 @@ text = "Ombrello"
 when = { type = "weather", rain_probability_above = 50 }
 
 [[items]]
+text = "Sciarpa"
+icon = "scarf-xl"
+when = { type = "weather", wind_above = 50 }
+
+[[items]]
 text = "Boh"
 when = { type = "moon-phase" }
 `)
@@ -101,13 +106,37 @@ when = { type = "moon-phase" }
 		"items[0]: text is required",
 		"items[0].when: keyword is required",
 		`unknown condition type "moon-phase"`,
+		`unknown weather parameter "wind_above"`,
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing error %q in:\n%s", want, all)
 		}
 	}
-	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "weather") {
-		t.Errorf("expected one weather warning, got %v", p.Warnings)
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], `icon "scarf-xl" is unknown`) {
+		t.Errorf("expected one icon warning, got %v", p.Warnings)
+	}
+}
+
+func TestPausedByAcceptsStringOrList(t *testing.T) {
+	for _, v := range []string{`"holidays"`, `["holidays", "waste"]`} {
+		tpl := load(t, `
+schema = 1
+name = "x"
+[trigger]
+type = "schedule"
+days = ["mon"]
+from = "07:00"
+to = "08:00"
+paused_by = `+v+`
+[[items]]
+text = "y"
+`)
+		if len(tpl.Trigger.PausedBy) == 0 || tpl.Trigger.PausedBy[0] != "holidays" {
+			t.Errorf("%s: paused_by = %v", v, tpl.Trigger.PausedBy)
+		}
+		if p := tpl.Validate(calendars); len(p.Errors) > 0 {
+			t.Errorf("%s: %v", v, p.Errors)
+		}
 	}
 }
 

@@ -15,8 +15,8 @@ Early development.
 | Phase | Scope | State |
 | --- | --- | --- |
 | 0 | Project skeleton, CI, Pi setup | done (Pi setup pending) |
-| 1 | Read-only dashboard: clock, weather, agenda from ICS calendars | in review |
-| 2 | Checklists and routines, web app, live updates | planned |
+| 1 | Read-only dashboard: clock, weather, agenda from ICS calendars | done |
+| 2 | Checklists and routines, web app, live updates | in progress |
 | 3 | Photo upload and slideshow, automatic screen modes | planned |
 | 4 | Presence sensor (ESP32), remote access, portrait mode | ideas |
 

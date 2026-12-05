@@ -15,17 +15,7 @@ text = "Chiavi, telefono, portafoglio"
 [[items]]
 text = "Spegni le luci"
 
-# Waste collection: reads the "waste" calendar (e.g. the municipality's ICS feed).
-# Keywords must match the event titles used by that calendar.
-[[items]]
-text = "Porta fuori la carta"
-when = { type = "event-today", calendar = "waste", keyword = "Papier" }
-
-[[items]]
-text = "Porta fuori la plastica"
-when = { type = "event-today", calendar = "waste", keyword = "Gelber Sack" }
-
-# Weather condition: planned for a later version.
 [[items]]
 text = "Ombrello"
+icon = "umbrella"
 when = { type = "weather", rain_probability_above = 50 }

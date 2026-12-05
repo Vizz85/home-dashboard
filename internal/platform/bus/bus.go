@@ -15,6 +15,7 @@ type Topic string
 const (
 	TopicAgenda  Topic = "agenda"
 	TopicWeather Topic = "weather"
+	TopicLists   Topic = "lists" // list templates changed
 )
 
 // Bus fans out topics to subscribers.
