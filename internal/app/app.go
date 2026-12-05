@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"syscall"
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/adapter/ics"
@@ -53,6 +54,16 @@ func Run(ctx context.Context, opts Options) error {
 		return err
 	}
 
+	// Bind before starting background work, so a busy port fails fast and
+	// "listening" is only logged once the port is ours.
+	ln, err := net.Listen("tcp", opts.Addr)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("address %s is already in use; is another home-dashboard still running?", opts.Addr)
+	}
+	if err != nil {
+		return err
+	}
+
 	loc := settings.TimeLocation()
 	clk := clock.System{}
 	events := bus.New()
@@ -81,7 +92,7 @@ func Run(ctx context.Context, opts Options) error {
 		Version:    opts.Version,
 	}).Register(mux)
 
-	return serveHTTP(ctx, opts.Addr, mux)
+	return serveHTTP(ctx, ln, mux)
 }
 
 // loadSecrets reads the secrets file. A missing file is not fatal: the
@@ -132,19 +143,18 @@ func logWarnings(source string, p config.Problems) {
 	}
 }
 
-func serveHTTP(ctx context.Context, addr string, h http.Handler) error {
+func serveHTTP(ctx context.Context, ln net.Listener, h http.Handler) error {
 	srv := &http.Server{
-		Addr:              addr,
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		// Requests inherit ctx, so open /events streams end on shutdown
 		// instead of holding it up.
 		BaseContext: func(net.Listener) context.Context { return ctx },
 	}
+	slog.Info("listening", "addr", ln.Addr().String())
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", addr)
-		errCh <- srv.ListenAndServe()
+		errCh <- srv.Serve(ln)
 	}()
 	select {
 	case err := <-errCh:
