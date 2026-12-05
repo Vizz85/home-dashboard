@@ -56,7 +56,7 @@ func Run(ctx context.Context, opts Options) error {
 
 	// Bind before starting background work, so a busy port fails fast and
 	// "listening" is only logged once the port is ours.
-	ln, err := net.Listen("tcp", opts.Addr)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", opts.Addr)
 	if errors.Is(err, syscall.EADDRINUSE) {
 		return fmt.Errorf("address %s is already in use; is another home-dashboard still running?", opts.Addr)
 	}
