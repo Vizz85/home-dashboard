@@ -97,6 +97,7 @@ func Run(ctx context.Context, opts Options) error {
 		Translator: i18n.Italian(),
 		Location:   loc,
 		AgendaDays: settings.Display.AgendaDays,
+		Screens:    screens(settings),
 		Version:    opts.Version,
 	}).Register(mux)
 
@@ -141,6 +142,15 @@ func calendars(s config.Settings, secrets config.Secrets, loc *time.Location) []
 			Visible: c.Visible(),
 			Source:  ics.New(sec.URL, nil, loc),
 		})
+	}
+	return out
+}
+
+// screens converts the screen profiles of settings.toml for the display.
+func screens(s config.Settings) map[string]display.Screen {
+	out := map[string]display.Screen{}
+	for id, sc := range s.Screens {
+		out[id] = display.Screen{AgendaDays: sc.AgendaDays, TextSize: sc.TextSize}
 	}
 	return out
 }

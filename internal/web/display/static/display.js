@@ -4,6 +4,7 @@
   "use strict";
 
   const version = document.body.dataset.version;
+  const base = document.body.dataset.base || "/display"; // e.g. /display/ingresso
   const clock = document.getElementById("clock");
   // Use the configured timezone, not the browser's, so the clock always
   // matches the server-rendered agenda.
@@ -26,7 +27,7 @@
     const target = document.getElementById("frag-" + name);
     if (!target) return;
     try {
-      const res = await fetch("/display/fragments/" + name, { cache: "no-store" });
+      const res = await fetch(base + "/fragments/" + name, { cache: "no-store" });
       if (res.ok) target.innerHTML = await res.text();
     } catch (_) {
       // Server unreachable: keep what is on screen, SSE reconnect will retry.

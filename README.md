@@ -59,10 +59,20 @@ task build-pi             # build bin/home-dashboard-linux-arm64 for the Pi
 
 Without Task, the same commands are in [Taskfile.yml](Taskfile.yml).
 
+## Screens
+
+Every screen is a browser pointed at the Pi. `/display` uses the defaults;
+profiles in `[screens.<id>]` of `settings.toml` are served at
+`/display/<id>` with their own number of agenda days and text size. The page
+scales to the screen and switches to a stacked layout in portrait, so the same
+server can drive the HDMI monitor and, for example, a tablet over Wi-Fi.
+All screens update together.
+
 ## Target hardware
 
 - Raspberry Pi 4 Model B (3 GB), Raspberry Pi OS Lite 64-bit
 - Full HD HDMI monitor, Chromium in kiosk mode
+- Optional: further screens (e.g. an Android tablet with a kiosk browser) over Wi-Fi
 - Nightly backup to an SMB share on the home router
 
 ## License

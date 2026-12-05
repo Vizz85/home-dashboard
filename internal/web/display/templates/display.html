@@ -1,5 +1,5 @@
 {{define "page"}}<!doctype html>
-<html lang="it">
+<html lang="it" style="--text-size: {{.TextSize}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/display.css?v={{.Version}}">
 </head>
-<body data-version="{{.Version}}" data-timezone="{{.Timezone}}">
+<body data-version="{{.Version}}" data-timezone="{{.Timezone}}" data-base="{{.Base}}">
 {{template "icons"}}
 <main class="layout">
   <aside class="side">

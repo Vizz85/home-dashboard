@@ -17,6 +17,15 @@ photo_interval  = "45s"
 upcoming_window = "3h"
 agenda_days     = 2              # today and tomorrow
 
+# Optional screen profiles, one per physical screen, served at
+# /display/<id>. Values left out come from [display]. The plain /display
+# always works with the defaults.
+[screens.living-room]            # monitor on the wall, read from afar
+
+[screens.hallway]                # tablet next to the door, read up close
+agenda_days = 1
+text_size   = 1.15               # multiplier for every size on the page
+
 # The key is the id used in list templates (paused_by, calendar) and in the
 # secrets file. Labels are shown on screen, so they are Italian.
 [calendars.parent-a]
