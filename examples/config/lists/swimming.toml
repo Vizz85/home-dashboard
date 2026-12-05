@@ -1,0 +1,32 @@
+# Event checklist: appears for every event with #piscina in its title.
+schema = 1
+name   = "Piscina"             # shown on screen
+icon   = "wave"
+
+[trigger]
+type        = "event"
+keyword     = "#piscina"       # keyword as written in the family calendars
+show_before = "3h"             # appears 3 hours before the event starts
+
+[[items]]
+text = "Costume"
+
+[[items]]
+text = "Cuffia e occhialini"
+
+[[items]]
+text = "Asciugamano"
+
+[[items]]
+text = "Ciabatte"
+
+[[items]]
+text = "Bagnoschiuma"
+
+[[items]]
+text = "Moneta da 1 euro per l'armadietto"
+
+# Weather condition: planned for a later version.
+[[items]]
+text = "Berretto caldo per l'uscita"
+when = { type = "weather", temperature_below = 5 }

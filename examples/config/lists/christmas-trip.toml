@@ -1,0 +1,25 @@
+# One-off list for a specific date: shown only on that day, then archived.
+schema = 1
+name   = "Partenza per Natale" # shown on screen
+icon   = "suitcase"
+
+[trigger]
+type = "date"
+date = "2026-12-23"
+from = "06:00"
+to   = "10:00"
+
+[[items]]
+text = "Documenti e tessere sanitarie"
+
+[[items]]
+text = "Caricabatterie"
+
+[[items]]
+text = "Regali"
+
+[[items]]
+text = "Chiudi l'acqua e abbassa il riscaldamento"
+
+[[items]]
+text = "Svuota il frigo"

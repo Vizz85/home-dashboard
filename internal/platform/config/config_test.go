@@ -1,0 +1,116 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func writeFile(t *testing.T, dir, name, content string, perm os.FileMode) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(content), perm); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadSettingsAppliesDefaults(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "settings.toml", `
+schema = 1
+[location]
+latitude = 52.52
+longitude = 13.405
+[calendars.mom]
+label = "Mamma"
+color = "green"
+[calendars.holidays]
+label = "Vacanze"
+show = false
+`, 0o644)
+
+	s, p, err := LoadSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Err(); err != nil {
+		t.Fatalf("unexpected errors: %v", err)
+	}
+	if s.Refresh.Calendars.Duration != 10*time.Minute {
+		t.Errorf("calendars refresh default = %v", s.Refresh.Calendars)
+	}
+	if s.Location.Timezone != "Europe/Berlin" {
+		t.Errorf("timezone default = %q", s.Location.Timezone)
+	}
+	if s.Calendars["holidays"].Visible() {
+		t.Error("holidays should be hidden")
+	}
+	if !s.Calendars["mom"].Visible() {
+		t.Error("mom should be visible by default")
+	}
+	if got := s.CalendarIDs(); strings.Join(got, ",") != "holidays,mom" {
+		t.Errorf("CalendarIDs = %v", got)
+	}
+}
+
+func TestValidateReportsMistakes(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "settings.toml", `
+schema = 2
+[location]
+timezone = "Mars/Olympus"
+[refresh]
+calendars = "10s"
+[calendars.dad]
+color = "pink"
+[unknown]
+x = 1
+`, 0o644)
+
+	_, p, err := LoadSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(p.Errors, "\n")
+	for _, want := range []string{"schema is 2", "Mars/Olympus", "refresh.calendars", "calendars.dad: label", "unknown color \"pink\""} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing error containing %q in:\n%s", want, all)
+		}
+	}
+	warnings := strings.Join(p.Warnings, "\n")
+	if !strings.Contains(warnings, "latitude/longitude not set") || !strings.Contains(warnings, `unknown key "unknown.x"`) {
+		t.Errorf("unexpected warnings:\n%s", warnings)
+	}
+}
+
+func TestInvalidDuration(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "settings.toml", "schema = 1\n[refresh]\nweather = \"soon\"\n", 0o644)
+	if _, _, err := LoadSettings(dir); err == nil || !strings.Contains(err.Error(), "invalid duration") {
+		t.Fatalf("expected duration error, got %v", err)
+	}
+}
+
+func TestLoadSecretsWarnsOnLoosePermissions(t *testing.T) {
+	dir := t.TempDir()
+	path := writeFile(t, dir, "secrets.toml", "[calendars.mom]\nurl = \"https://example.com/basic.ics\"\n", 0o644)
+	s, p, err := LoadSecrets(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Calendars["mom"].URL != "https://example.com/basic.ics" {
+		t.Errorf("url = %q", s.Calendars["mom"].URL)
+	}
+	if len(p.Warnings) != 1 {
+		t.Errorf("expected a permission warning, got %v", p.Warnings)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, p, _ := LoadSecrets(path); len(p.Warnings) != 0 {
+		t.Errorf("no warning expected with 0600, got %v", p.Warnings)
+	}
+}

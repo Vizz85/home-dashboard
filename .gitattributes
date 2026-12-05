@@ -1,0 +1,7 @@
+# Always LF in the repository and in working copies, also on Windows:
+# shell scripts and config files with CRLF break on the Raspberry Pi.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary

@@ -1,0 +1,49 @@
+# Evening routine, every day.
+schema = 1
+name   = "Prima di dormire"    # shown on screen
+person = "child"
+icon   = "moon"
+
+[trigger]
+type = "schedule"
+days = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+from = "19:30"
+to   = "20:30"
+
+[[items]]
+text = "Metti in ordine i giochi"
+icon = "box"
+
+[[items]]
+text = "Pigiama"
+icon = "pajamas"
+
+[[items]]
+text = "Lavati i denti"
+icon = "toothbrush"
+
+# Composite condition: tomorrow is a school day (Mon-Fri) AND not a holiday.
+[[items]]
+text = "Prepara lo zaino per domani"
+icon = "backpack"
+
+  [items.when]
+  type = "all"
+
+  [[items.when.of]]
+  type = "weekdays-tomorrow"
+  days = ["mon", "tue", "wed", "thu", "fri"]
+
+  [[items.when.of]]
+  type = "not"
+  of   = { type = "calendar-tomorrow", calendar = "holidays" }
+
+# The evening before a #sport event.
+[[items]]
+text = "Prepara la borsa di sport"
+icon = "ball"
+when = { type = "event-tomorrow", keyword = "#sport" }
+
+[[items]]
+text = "Scegli i vestiti per domani"
+icon = "shirt"

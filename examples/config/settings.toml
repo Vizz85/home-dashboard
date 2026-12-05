@@ -1,0 +1,40 @@
+# Example settings for development. The real ones live in the private
+# home-dashboard-config repository; calendar URLs live in the secrets file.
+schema = 1
+
+[location]
+latitude  = 52.52                # Berlin, as a neutral example
+longitude = 13.405
+timezone  = "Europe/Berlin"
+
+[refresh]
+calendars = "10m"
+weather   = "30m"
+config    = "5m"
+
+[display]
+photo_interval  = "45s"
+upcoming_window = "3h"
+agenda_days     = 2              # today and tomorrow
+
+# The key is the id used in list templates (paused_by, calendar) and in the
+# secrets file. Labels are shown on screen, so they are Italian.
+[calendars.parent-a]
+label = "Mamma"
+color = "green"
+
+[calendars.parent-b]
+label = "Papà"
+color = "blue"
+
+[calendars.child]
+label = "Figlia"
+color = "orange"
+
+[calendars.holidays]
+label = "Vacanze scolastiche"
+show  = false                    # only pauses routines
+
+[calendars.waste]
+label = "Raccolta rifiuti"
+color = "gray"

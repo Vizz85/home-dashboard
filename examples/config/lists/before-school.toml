@@ -1,0 +1,46 @@
+# Morning routine on school days.
+schema = 1
+name   = "Prima di scuola"     # shown on screen
+person = "child"
+icon   = "backpack"
+
+[trigger]
+type      = "schedule"
+days      = ["mon", "tue", "wed", "thu", "fri"]
+from      = "07:00"
+to        = "07:45"
+paused_by = "holidays"         # no routine on days covered by the "holidays" calendar
+
+[[items]]
+text = "Lavati la faccia e i denti"
+icon = "toothbrush"
+
+[[items]]
+text = "Vestiti"
+icon = "shirt"
+
+[[items]]
+text = "Fai colazione"
+icon = "cup"
+
+[[items]]
+text = "Prendi lo zaino e la merenda"
+icon = "backpack"
+
+# Only if today's calendar has an event with #sport in its title.
+[[items]]
+text = "Prendi la borsa di sport"
+icon = "ball"
+when = { type = "event-today", keyword = "#sport" }
+
+# Only on fixed weekdays.
+[[items]]
+text = "Prendi il flauto"
+icon = "music"
+when = { type = "weekdays", days = ["wed"] }
+
+# Weather condition: planned for a later version.
+[[items]]
+text = "Metti la giacca impermeabile"
+icon = "umbrella"
+when = { type = "weather", rain_probability_above = 50 }
