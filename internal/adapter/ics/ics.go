@@ -67,7 +67,7 @@ func (s *Source) open(ctx context.Context) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("fetch calendar from %s: %w", hostOf(loc), errors.Unwrap(err))
 	}
 	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 		return nil, fmt.Errorf("fetch calendar from %s: HTTP %d", hostOf(loc), resp.StatusCode)
 	}
 	return resp.Body, nil
