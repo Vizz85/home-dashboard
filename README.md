@@ -14,8 +14,8 @@ Early development.
 
 | Phase | Scope | State |
 | --- | --- | --- |
-| 0 | Project skeleton, CI, Pi setup | in progress |
-| 1 | Read-only dashboard: clock, weather, agenda from ICS calendars | next |
+| 0 | Project skeleton, CI, Pi setup | done (Pi setup pending) |
+| 1 | Read-only dashboard: clock, weather, agenda from ICS calendars | in review |
 | 2 | Checklists and routines, web app, live updates | planned |
 | 3 | Photo upload and slideshow, automatic screen modes | planned |
 | 4 | Presence sensor (ESP32), remote access, portrait mode | ideas |
@@ -34,7 +34,7 @@ internal/
   web/                display page, web app, JSON API, SSE
   platform/           config, clock, event bus, scheduler
 docs/adr/             architecture decision records
-examples/             example configuration for local development
+examples/             example configuration, calendars and secrets for local development
 ```
 
 Decisions and their reasons are recorded in [docs/adr](docs/adr/README.md).
@@ -64,3 +64,7 @@ Without Task, the same commands are in [Taskfile.yml](Taskfile.yml).
 - Raspberry Pi 4 Model B (3 GB), Raspberry Pi OS Lite 64-bit
 - Full HD HDMI monitor, Chromium in kiosk mode
 - Nightly backup to an SMB share on the home router
+
+## License
+
+[MIT](LICENSE)

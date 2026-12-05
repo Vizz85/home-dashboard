@@ -28,7 +28,7 @@ func TestPublishReachesSubscribers(t *testing.T) {
 	}
 }
 
-func TestPublishDoesNotBlockOnSlowSubscriber(t *testing.T) {
+func TestPublishDoesNotBlockOnSlowSubscriber(_ *testing.T) {
 	b := New()
 	_, cancel := b.Subscribe()
 	defer cancel()

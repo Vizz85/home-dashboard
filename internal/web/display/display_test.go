@@ -1,0 +1,220 @@
+package display
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/weather"
+	"github.com/Vizz85/home-dashboard/internal/i18n"
+	"github.com/Vizz85/home-dashboard/internal/platform/clock"
+)
+
+var berlin, _ = time.LoadLocation("Europe/Berlin")
+
+func at(day, hour, minute int) time.Time {
+	return time.Date(2026, 12, day, hour, minute, 0, 0, berlin)
+}
+
+type fakeAgenda struct {
+	events []agenda.Event
+	status []agenda.SourceStatus
+}
+
+func (f fakeAgenda) Events(from, to time.Time) []agenda.Event {
+	var out []agenda.Event
+	for _, e := range f.events {
+		if e.Overlaps(from, to) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+func (f fakeAgenda) Calendar(id string) (agenda.Calendar, bool) {
+	cals := map[string]agenda.Calendar{
+		"child": {ID: "child", Label: "Figlia", Color: "orange"},
+		"mom":   {ID: "mom", Label: "Mamma", Color: "green"},
+	}
+	c, ok := cals[id]
+	return c, ok
+}
+
+func (f fakeAgenda) Status() []agenda.SourceStatus { return f.status }
+
+type fakeWeather struct {
+	f  weather.Forecast
+	ok bool
+}
+
+func (w fakeWeather) Latest() (weather.Forecast, bool) { return w.f, w.ok }
+func (w fakeWeather) Status() weather.Status           { return weather.Status{} }
+
+// Saturday 5 December 2026, 15:35.
+var now = at(5, 15, 35)
+
+var sample = fakeAgenda{events: []agenda.Event{
+	{CalendarID: "mom", Title: "Mercato", Start: at(5, 9, 0), End: at(5, 10, 0)},
+	{CalendarID: "child", Title: "Compleanno di Luca", Start: at(5, 15, 0), End: at(5, 17, 0)},
+	{CalendarID: "child", Title: "Calcio #sport", Start: at(5, 16, 0), End: at(5, 17, 30)},
+	{CalendarID: "mom", Title: "Vacanze", Start: at(4, 0, 0), End: at(8, 0, 0), AllDay: true},
+	{CalendarID: "mom", Title: "Cena fuori", Start: at(5, 20, 0), End: at(6, 1, 0)},
+}}
+
+func TestAgendaView(t *testing.T) {
+	v := views{tr: i18n.Italian(), loc: berlin, now: now, days: 2}
+	a := v.agenda(sample)
+	if len(a.Days) != 2 || a.Days[0].Title != "Oggi" || a.Days[1].Title != "Domani" {
+		t.Fatalf("days = %+v", a.Days)
+	}
+	today := map[string]EventView{}
+	for _, e := range a.Days[0].Events {
+		today[e.Title] = e
+	}
+	check := func(title, wantTime, wantState, wantBadge string) {
+		t.Helper()
+		e, ok := today[title]
+		if !ok {
+			t.Fatalf("%s missing today", title)
+		}
+		if e.Time != wantTime || e.State != wantState || e.Badge != wantBadge {
+			t.Errorf("%s = time %q state %q badge %q; want %q %q %q", title, e.Time, e.State, e.Badge, wantTime, wantState, wantBadge)
+		}
+	}
+	check("Mercato", "09:00–10:00", "past", "")
+	check("Compleanno di Luca", "15:00–17:00", "now", "In corso")
+	check("Calcio #sport", "16:00–17:30", "soon", "tra 25 min")
+	check("Vacanze", "Tutto il giorno", "", "")
+	check("Cena fuori", "dalle 20:00", "", "")
+	if got := v.timeLabel(agenda.Event{Start: at(5, 20, 0), End: at(6, 0, 0)}, at(5, 0, 0), at(6, 0, 0)); got != "20:00–24:00" {
+		t.Errorf("midnight end = %q", got)
+	}
+
+	if today["Calcio #sport"].Color != "orange" || today["Calcio #sport"].Calendar != "Figlia" {
+		t.Errorf("calendar label/color not applied: %+v", today["Calcio #sport"])
+	}
+	var tomorrow []string
+	for _, e := range a.Days[1].Events {
+		tomorrow = append(tomorrow, e.Title+" "+e.Time)
+	}
+	if strings.Join(tomorrow, ", ") != "Vacanze Tutto il giorno, Cena fuori fino alle 01:00" {
+		t.Errorf("tomorrow = %v", tomorrow)
+	}
+}
+
+func TestAgendaWarnings(t *testing.T) {
+	v := views{tr: i18n.Italian(), loc: berlin, now: now, days: 1}
+	a := v.agenda(fakeAgenda{status: []agenda.SourceStatus{
+		{CalendarID: "mom", LastError: "timeout", LastSuccess: at(5, 14, 50)},
+		{CalendarID: "child", LastError: "HTTP 404"},
+	}})
+	got := strings.Join(a.Warnings, " | ")
+	if got != "Mamma: non aggiornato dalle 14:50 | Figlia: non ancora caricato" {
+		t.Errorf("warnings = %q", got)
+	}
+	if a.Days[0].Empty != "Nessun impegno" {
+		t.Errorf("empty day text = %q", a.Days[0].Empty)
+	}
+}
+
+func TestWeatherView(t *testing.T) {
+	v := views{tr: i18n.Italian(), loc: berlin, now: now, days: 2}
+	f := weather.Forecast{
+		Current: weather.Current{TemperatureC: -0.3, Code: 71},
+		Days: []weather.Day{
+			{Date: at(4, 0, 0), Code: 3},
+			{Date: at(5, 0, 0), Code: 71, MinC: -3.4, MaxC: 1.6, RainProbability: 70},
+			{Date: at(6, 0, 0), Code: 0, MinC: -5, MaxC: 2, RainProbability: 10},
+		},
+	}
+	w := v.weather(f, true, weather.Status{})
+	if w.Temp != "0°" || w.Text != "Neve debole" || w.Kind != weather.Snow {
+		t.Errorf("current = %+v", w)
+	}
+	if len(w.Days) != 2 || w.Days[0].Label != "Oggi" || w.Days[1].Label != "Dom" {
+		t.Fatalf("days = %+v", w.Days)
+	}
+	if w.Days[0].Rain != "pioggia 70%" || w.Days[1].Rain != "" || w.Days[0].Min != "-3°" {
+		t.Errorf("days = %+v", w.Days)
+	}
+
+	if none := v.weather(weather.Forecast{}, false, weather.Status{}); none.Available || none.Note != "Meteo non disponibile" {
+		t.Errorf("unavailable weather = %+v", none)
+	}
+}
+
+func newServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	h := &Handler{
+		Agenda:     sample,
+		Weather:    fakeWeather{f: weather.Forecast{Current: weather.Current{TemperatureC: 4, Code: 2}}, ok: true},
+		Clock:      clock.Fixed(now),
+		Translator: i18n.Italian(),
+		Location:   berlin,
+		AgendaDays: 2,
+		Version:    "test",
+	}
+	mux := http.NewServeMux()
+	h.Register(mux)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func get(t *testing.T, url string) (int, string) {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+func TestPageAndFragments(t *testing.T) {
+	srv := newServer(t)
+
+	code, body := get(t, srv.URL+"/display")
+	if code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	for _, want := range []string{"Sabato 5 dicembre", "15:35", "Calcio #sport", "Poco nuvoloso", `data-version="test"`, `data-timezone="Europe/Berlin"`, "/static/display.js"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page does not contain %q", want)
+		}
+	}
+
+	if code, body := get(t, srv.URL+"/display/fragments/agenda"); code != http.StatusOK || !strings.Contains(body, "Mercato") || strings.Contains(body, "<html") {
+		t.Errorf("agenda fragment: %d %q", code, body)
+	}
+	if code, _ := get(t, srv.URL+"/display/fragments/nope"); code != http.StatusNotFound {
+		t.Errorf("unknown fragment status = %d", code)
+	}
+	if code, body := get(t, srv.URL+"/static/display.css"); code != http.StatusOK || !strings.Contains(body, ".clock") {
+		t.Errorf("static css: %d", code)
+	}
+}
+
+func TestTitlesAreEscaped(t *testing.T) {
+	h := &Handler{
+		Agenda:     fakeAgenda{events: []agenda.Event{{CalendarID: "mom", Title: "<script>alert(1)</script>", Start: at(5, 18, 0), End: at(5, 19, 0)}}},
+		Weather:    fakeWeather{},
+		Clock:      clock.Fixed(now),
+		Translator: i18n.Italian(),
+		Location:   berlin,
+		AgendaDays: 1,
+	}
+	mux := http.NewServeMux()
+	h.Register(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	_, body := get(t, srv.URL+"/display/fragments/agenda")
+	if strings.Contains(body, "<script>alert") {
+		t.Fatal("event title was not escaped")
+	}
+}
