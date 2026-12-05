@@ -64,3 +64,7 @@ Without Task, the same commands are in [Taskfile.yml](Taskfile.yml).
 - Raspberry Pi 4 Model B (3 GB), Raspberry Pi OS Lite 64-bit
 - Full HD HDMI monitor, Chromium in kiosk mode
 - Nightly backup to an SMB share on the home router
+
+## License
+
+[MIT](LICENSE)
