@@ -10,12 +10,14 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/adapter/ics"
 	"github.com/Vizz85/home-dashboard/internal/adapter/openmeteo"
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 	"github.com/Vizz85/home-dashboard/internal/platform/bus"
@@ -74,7 +76,12 @@ func Run(ctx context.Context, opts Options) error {
 		openmeteo.New(settings.Location.Latitude, settings.Location.Longitude, loc, nil),
 		clk, publish)
 
+	listsSvc := lists.NewService(filepath.Join(opts.ConfigDir, "lists"), settings.CalendarIDs(),
+		agendaSvc, weatherSvc, clk, loc, publish)
+
 	go scheduler.Every(ctx, "calendars", settings.Refresh.Calendars.Duration, agendaSvc.Refresh)
+	// Picks up template changes (edits, git pulls) without a restart.
+	go scheduler.Every(ctx, "list templates", settings.Refresh.Config.Duration, listsSvc.Reload)
 	go scheduler.Every(ctx, "weather", settings.Refresh.Weather.Duration, weatherSvc.Refresh)
 
 	mux := http.NewServeMux()
@@ -85,6 +92,7 @@ func Run(ctx context.Context, opts Options) error {
 	(&display.Handler{
 		Agenda:     agendaSvc,
 		Weather:    weatherSvc,
+		Lists:      listsSvc,
 		Clock:      clk,
 		Translator: i18n.Italian(),
 		Location:   loc,

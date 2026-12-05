@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 	"github.com/Vizz85/home-dashboard/internal/platform/clock"
@@ -216,5 +217,41 @@ func TestTitlesAreEscaped(t *testing.T) {
 	_, body := get(t, srv.URL+"/display/fragments/agenda")
 	if strings.Contains(body, "<script>alert") {
 		t.Fatal("event title was not escaped")
+	}
+}
+
+type fakeLists []lists.List
+
+func (f fakeLists) Active() []lists.List { return f }
+
+func TestListsReplaceTomorrow(t *testing.T) {
+	swim := agenda.Event{CalendarID: "child", Title: "Nuoto #piscina", Start: at(5, 16, 30), End: at(5, 17, 30)}
+	h := &Handler{
+		Agenda:  sample,
+		Weather: fakeWeather{},
+		Lists: fakeLists{
+			{Name: "Piscina", Icon: "wave", Event: &swim, Until: swim.Start, Items: []lists.ListItem{{Text: "Costume"}, {Text: "Cuffia", Icon: "hat"}}},
+			{Name: "Prima di uscire", Until: at(5, 16, 0), Items: []lists.ListItem{{Text: "Chiavi"}}},
+		},
+		Clock: clock.Fixed(now), Translator: i18n.Italian(), Location: berlin, AgendaDays: 2,
+	}
+	a := h.data().Agenda
+	if len(a.Days) != 1 || a.Days[0].Title != "Oggi" {
+		t.Fatalf("days = %+v", a.Days)
+	}
+	if len(a.Lists) != 2 {
+		t.Fatalf("lists = %+v", a.Lists)
+	}
+	l := a.Lists[0]
+	if l.Icon != "🏊" || l.Subtitle != "Nuoto #piscina alle 16:30" || l.Items[1].Icon != "🧢" || l.Items[0].Icon != "" {
+		t.Errorf("swim list = %+v", l)
+	}
+	if a.Lists[1].Subtitle != "fino alle 16:00" {
+		t.Errorf("until subtitle = %q", a.Lists[1].Subtitle)
+	}
+
+	h.Lists = fakeLists{}
+	if a := h.data().Agenda; len(a.Days) != 2 || a.Lists != nil {
+		t.Errorf("without lists: %d days, %d lists", len(a.Days), len(a.Lists))
 	}
 }

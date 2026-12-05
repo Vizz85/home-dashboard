@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 	"github.com/Vizz85/home-dashboard/internal/platform/clock"
@@ -35,10 +36,16 @@ type WeatherReader interface {
 	Status() weather.Status
 }
 
+// ListsReader is what the display needs from the lists service.
+type ListsReader interface {
+	Active() []lists.List
+}
+
 // Handler renders the display.
 type Handler struct {
 	Agenda     AgendaReader
 	Weather    WeatherReader
+	Lists      ListsReader // optional
 	Clock      clock.Clock
 	Translator *i18n.Translator
 	Location   *time.Location
@@ -76,12 +83,19 @@ func (h *Handler) views() views {
 func (h *Handler) data() PageData {
 	v := h.views()
 	f, ok := h.Weather.Latest()
+	a := v.agenda(h.Agenda)
+	if h.Lists != nil {
+		if active := h.Lists.Active(); len(active) > 0 {
+			a.Lists = v.lists(active)
+			a.Days = a.Days[:1] // lists take the place of tomorrow
+		}
+	}
 	return PageData{
 		Version:  h.Version,
 		Timezone: h.Location.String(),
 		Header:   v.header(),
 		Weather:  v.weather(f, ok, h.Weather.Status()),
-		Agenda:   v.agenda(h.Agenda),
+		Agenda:   a,
 	}
 }
 

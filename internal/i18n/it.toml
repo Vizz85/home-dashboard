@@ -20,6 +20,7 @@ rain = "pioggia %d%%"
 calendar_stale = "%s: non aggiornato dalle %s"
 calendar_never = "%s: non ancora caricato"
 weather_stale = "Meteo aggiornato alle %s"
+list_event = "%s alle %s"
 
 [weather]
 0 = "Sereno"

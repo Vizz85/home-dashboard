@@ -26,7 +26,7 @@ text = "Bagnoschiuma"
 [[items]]
 text = "Moneta da 1 euro per l'armadietto"
 
-# Weather condition: planned for a later version.
+# Weather condition: compares with today's forecast (minimum temperature).
 [[items]]
 text = "Berretto caldo per l'uscita"
 when = { type = "weather", temperature_below = 5 }

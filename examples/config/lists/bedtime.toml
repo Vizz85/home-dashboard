@@ -47,3 +47,16 @@ when = { type = "event-tomorrow", keyword = "#sport" }
 [[items]]
 text = "Scegli i vestiti per domani"
 icon = "shirt"
+
+# Waste collection: bins must be out by 6:00, so remind the evening before.
+# Reads the "waste" calendar; keywords must match its event titles
+# (case does not matter: "Papier" matches "Papiertonne").
+[[items]]
+text = "Porta fuori il bidone della carta"
+icon = "recycle"
+when = { type = "event-tomorrow", calendar = "waste", keyword = "Papier" }
+
+[[items]]
+text = "Porta fuori il bidone del residuo"
+icon = "trash"
+when = { type = "event-tomorrow", calendar = "waste", keyword = "Rest" }

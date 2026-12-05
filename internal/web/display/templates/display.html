@@ -67,6 +67,21 @@
     </ul>
   </section>
 {{end}}
+{{if .Lists}}
+  <section class="lists">
+  {{range .Lists}}
+    <article class="list">
+      <h2>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Name}}</h2>
+      <p class="sub">{{.Subtitle}}</p>
+      <ul>
+      {{range .Items}}
+        <li><span class="emoji">{{.Icon}}</span>{{.Text}}</li>
+      {{end}}
+      </ul>
+    </article>
+  {{end}}
+  </section>
+{{end}}
 </div>
 {{if .Warnings}}<footer class="warnings">{{range .Warnings}}<span>{{.}}</span>{{end}}</footer>{{end}}
 {{end}}
