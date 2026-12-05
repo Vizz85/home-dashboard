@@ -102,6 +102,11 @@ func loadSecrets(path string) (config.Secrets, error) {
 // calendars builds the agenda sources in the order of the settings.
 // Calendars without an address in the secrets file are skipped with a warning.
 func calendars(s config.Settings, secrets config.Secrets, loc *time.Location) []agenda.Calendar {
+	for id := range secrets.Calendars {
+		if _, ok := s.Calendars[id]; !ok {
+			slog.Warn("secrets file has a calendar that is not in settings.toml; ignored", "calendar", id)
+		}
+	}
 	var out []agenda.Calendar
 	for _, id := range s.CalendarIDs() {
 		c := s.Calendars[id]
