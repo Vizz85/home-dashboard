@@ -235,7 +235,7 @@ func TestListsReplaceTomorrow(t *testing.T) {
 		},
 		Clock: clock.Fixed(now), Translator: i18n.Italian(), Location: berlin, AgendaDays: 2,
 	}
-	a := h.data().Agenda
+	a := h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda
 	if len(a.Days) != 1 || a.Days[0].Title != "Oggi" {
 		t.Fatalf("days = %+v", a.Days)
 	}
@@ -251,7 +251,45 @@ func TestListsReplaceTomorrow(t *testing.T) {
 	}
 
 	h.Lists = fakeLists{}
-	if a := h.data().Agenda; len(a.Days) != 2 || a.Lists != nil {
+	if a := h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda; len(a.Days) != 2 || a.Lists != nil {
 		t.Errorf("without lists: %d days, %d lists", len(a.Days), len(a.Lists))
+	}
+}
+
+func TestScreenProfiles(t *testing.T) {
+	h := &Handler{
+		Agenda: sample, Weather: fakeWeather{}, Clock: clock.Fixed(now),
+		Translator: i18n.Italian(), Location: berlin, AgendaDays: 2, Version: "test",
+		Screens: map[string]Screen{"ingresso": {AgendaDays: 1, TextSize: 1.2}, "salotto": {}},
+	}
+	mux := http.NewServeMux()
+	h.Register(mux)
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+
+	_, body := get(t, srv.URL+"/display/ingresso")
+	for _, want := range []string{`data-base="/display/ingresso"`, `--text-size: 1.2`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("ingresso page misses %s", want)
+		}
+	}
+	if strings.Contains(body, "Domani") {
+		t.Error("ingresso shows tomorrow despite agenda_days = 1")
+	}
+	if _, body := get(t, srv.URL+"/display/ingresso/fragments/agenda"); strings.Contains(body, "Domani") || !strings.Contains(body, "Oggi") {
+		t.Error("ingresso fragment does not use the profile")
+	}
+
+	// A profile without values and the plain URL use the defaults.
+	for _, path := range []string{"/display/salotto", "/display"} {
+		code, body := get(t, srv.URL+path)
+		if code != http.StatusOK || !strings.Contains(body, "Domani") || !strings.Contains(body, `--text-size: 1"`) {
+			t.Errorf("%s: %d, defaults not applied", path, code)
+		}
+	}
+	for _, path := range []string{"/display/cucina", "/display/cucina/fragments/agenda"} {
+		if code, _ := get(t, srv.URL+path); code != http.StatusNotFound {
+			t.Errorf("%s = %d, want 404", path, code)
+		}
 	}
 }

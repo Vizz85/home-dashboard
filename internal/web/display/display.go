@@ -50,9 +50,16 @@ type Handler struct {
 	Translator *i18n.Translator
 	Location   *time.Location
 	AgendaDays int
+	Screens    map[string]Screen // optional profiles served at /display/<id>
 	Version    string
 
 	tmpl *template.Template
+}
+
+// Screen is the profile of one physical screen. Zero values mean defaults.
+type Screen struct {
+	AgendaDays int
+	TextSize   float64 // multiplier for every size on the page, 1 = default
 }
 
 // Register adds the display routes to mux.
@@ -62,6 +69,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 	mux.HandleFunc("GET /display", h.page)
 	mux.HandleFunc("GET /display/fragments/{name}", h.fragment)
+	mux.HandleFunc("GET /display/{screen}", h.page)
+	mux.HandleFunc("GET /display/{screen}/fragments/{name}", h.fragment)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/display", http.StatusFound)
 	})
@@ -70,18 +79,38 @@ func (h *Handler) Register(mux *http.ServeMux) {
 // PageData is the data of the full page.
 type PageData struct {
 	Version  string
-	Timezone string // IANA name, used by the browser clock
+	Timezone string  // IANA name, used by the browser clock
+	Base     string  // URL of this screen's page; fragments are below it
+	TextSize float64 // multiplier applied to the root font size
 	Header   HeaderView
 	Weather  WeatherView
 	Agenda   AgendaView
 }
 
-func (h *Handler) views() views {
-	return views{tr: h.Translator, loc: h.Location, now: h.Clock.Now().In(h.Location), days: h.AgendaDays}
+// screen resolves the profile named in the URL. The plain /display uses the
+// defaults; an unknown name is not found, so a typo in the kiosk URL shows
+// up immediately instead of silently falling back.
+func (h *Handler) screen(r *http.Request) (Screen, string, bool) {
+	sc := Screen{}
+	base := "/display"
+	if id := r.PathValue("screen"); id != "" {
+		var ok bool
+		if sc, ok = h.Screens[id]; !ok {
+			return sc, "", false
+		}
+		base += "/" + id
+	}
+	if sc.AgendaDays == 0 {
+		sc.AgendaDays = h.AgendaDays
+	}
+	if sc.TextSize == 0 {
+		sc.TextSize = 1
+	}
+	return sc, base, true
 }
 
-func (h *Handler) data() PageData {
-	v := h.views()
+func (h *Handler) data(sc Screen, base string) PageData {
+	v := views{tr: h.Translator, loc: h.Location, now: h.Clock.Now().In(h.Location), days: sc.AgendaDays}
 	f, ok := h.Weather.Latest()
 	a := v.agenda(h.Agenda)
 	if h.Lists != nil {
@@ -93,18 +122,30 @@ func (h *Handler) data() PageData {
 	return PageData{
 		Version:  h.Version,
 		Timezone: h.Location.String(),
+		Base:     base,
+		TextSize: sc.TextSize,
 		Header:   v.header(),
 		Weather:  v.weather(f, ok, h.Weather.Status()),
 		Agenda:   a,
 	}
 }
 
-func (h *Handler) page(w http.ResponseWriter, _ *http.Request) {
-	h.render(w, "page", h.data())
+func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
+	sc, base, ok := h.screen(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	h.render(w, "page", h.data(sc, base))
 }
 
 func (h *Handler) fragment(w http.ResponseWriter, r *http.Request) {
-	d := h.data()
+	sc, base, ok := h.screen(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	d := h.data(sc, base)
 	switch r.PathValue("name") {
 	case "weather":
 		h.render(w, "weather", d.Weather)

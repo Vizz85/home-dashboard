@@ -1,4 +1,5 @@
-/* Wall display, designed for 1920×1080 and reading from about 3 metres. */
+/* Wall display. Designed on 1920×1080 for reading from about 3 metres;
+   scales to any landscape or portrait screen (see the root font size). */
 :root {
   --bg: #0e1014;
   --panel: #171a20;
@@ -21,6 +22,13 @@
 
 * { box-sizing: border-box; }
 
+/* Every size is in rem, and the root size follows the screen: 16px on a
+   1920×1080 monitor, proportionally less on a tablet. Each screen profile
+   can scale it with text_size (set as --text-size on <html>). */
+html { font-size: calc(min(100vw / 120, 100vh / 67.5) * var(--text-size, 1)); }
+@media (orientation: portrait) {
+  html { font-size: calc(min(100vw / 67.5, 100vh / 120) * var(--text-size, 1)); }
+}
 html, body {
   margin: 0;
   height: 100%;
@@ -33,57 +41,58 @@ html, body {
 
 .layout {
   display: grid;
-  grid-template-columns: 600px 1fr;
-  gap: 48px;
+  grid-template-columns: 37.5rem 1fr;
+  gap: 3rem;
   height: 100vh;
-  padding: 48px 56px;
+  height: 100dvh;
+  padding: 3rem 3.5rem;
 }
 
 /* Left column: clock, date, weather */
-.side { display: flex; flex-direction: column; gap: 40px; }
-.clock { font-size: 168px; font-weight: 600; line-height: 1; letter-spacing: -4px; font-variant-numeric: tabular-nums; }
-.date { font-size: 44px; color: var(--muted); margin-top: 12px; }
+.side { display: flex; flex-direction: column; gap: 2.5rem; }
+.clock { font-size: 10.5rem; font-weight: 600; line-height: 1; letter-spacing: -0.25rem; font-variant-numeric: tabular-nums; }
+.date { font-size: 2.75rem; color: var(--muted); margin-top: 0.75rem; }
 
-.weather .now { display: flex; align-items: center; gap: 28px; }
-.weather .temp { font-size: 104px; font-weight: 600; line-height: 1; }
-.weather .desc { font-size: 34px; color: var(--muted); margin-top: 8px; }
-.wx { width: 150px; height: 150px; flex: none; }
-.wx.small { width: 64px; height: 64px; }
+.weather .now { display: flex; align-items: center; gap: 1.75rem; }
+.weather .temp { font-size: 6.5rem; font-weight: 600; line-height: 1; }
+.weather .desc { font-size: 2.125rem; color: var(--muted); margin-top: 0.5rem; }
+.wx { width: 9.375rem; height: 9.375rem; flex: none; }
+.wx.small { width: 4rem; height: 4rem; }
 /* Icon colours are set inline in the <symbol>s (with the CSS variables),
    because selectors do not reach into <use> shadow trees. */
 
 .weather .days {
-  list-style: none; margin: 40px 0 0; padding: 0;
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  list-style: none; margin: 2.5rem 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.75rem;
 }
-.weather .days li { background: var(--panel); border-radius: 16px; padding: 16px 8px; text-align: center; }
-.weather .days .label { font-size: 28px; color: var(--muted); }
-.weather .days .range { font-size: 30px; }
+.weather .days li { background: var(--panel); border-radius: 1rem; padding: 1rem 0.5rem; text-align: center; }
+.weather .days .label { font-size: 1.75rem; color: var(--muted); }
+.weather .days .range { font-size: 1.875rem; }
 .weather .days .min { color: var(--muted); }
-.weather .days .rain { font-size: 22px; color: var(--drop); margin-top: 4px; }
-.note { font-size: 24px; color: var(--faint); }
+.weather .days .rain { font-size: 1.375rem; color: var(--drop); margin-top: 0.25rem; }
+.note { font-size: 1.5rem; color: var(--faint); }
 
 /* Right column: agenda */
 .main { overflow: hidden; display: flex; flex-direction: column; }
-.agenda { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 40px; flex: 1; min-height: 0; }
+.agenda { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2.5rem; flex: 1; min-height: 0; }
 .day { min-height: 0; overflow: hidden; }
-.day h2 { font-size: 46px; margin: 0 0 20px; font-weight: 600; }
-.day h2 .date { font-size: 28px; color: var(--muted); font-weight: 400; margin-left: 8px; }
-.empty { font-size: 34px; color: var(--faint); }
+.day h2 { font-size: 2.875rem; margin: 0 0 1.25rem; font-weight: 600; }
+.day h2 .date { font-size: 1.75rem; color: var(--muted); font-weight: 400; margin-left: 0.5rem; }
+.empty { font-size: 2.125rem; color: var(--faint); }
 
-.events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.875rem; }
 .event {
   background: var(--panel);
-  border-left: 10px solid var(--cal-gray);
-  border-radius: 14px;
-  padding: 14px 20px;
+  border-left: 0.625rem solid var(--cal-gray);
+  border-radius: 0.875rem;
+  padding: 0.875rem 1.25rem;
 }
-.event .when { font-size: 28px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.event .title { font-size: 40px; font-weight: 600; line-height: 1.15; margin: 2px 0; }
-.event .meta { font-size: 24px; color: var(--faint); }
+.event .when { font-size: 1.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.event .title { font-size: 2.5rem; font-weight: 600; line-height: 1.15; margin: 0.125rem 0; }
+.event .meta { font-size: 1.5rem; color: var(--faint); }
 .event .badge {
-  display: inline-block; margin-left: 10px; padding: 2px 12px; border-radius: 999px;
-  background: var(--text); color: var(--bg); font-size: 22px; font-weight: 600; vertical-align: 3px;
+  display: inline-block; margin-left: 0.625rem; padding: 0.125rem 0.75rem; border-radius: 62.4375rem;
+  background: var(--text); color: var(--bg); font-size: 1.375rem; font-weight: 600; vertical-align: 0.1875rem;
 }
 .event.past { opacity: .35; }
 .event.now { background: var(--now); }
@@ -99,16 +108,31 @@ html, body {
 .cal-gray { border-left-color: var(--cal-gray); }
 
 /* Active lists: shown instead of tomorrow, readable by a child from across the room. */
-.lists { display: flex; flex-direction: column; gap: 24px; min-height: 0; overflow: hidden; }
-.list { background: var(--panel); border-radius: 20px; padding: 24px 28px; }
-.list h2 { font-size: 46px; margin: 0; font-weight: 600; }
-.list .sub { font-size: 26px; color: var(--muted); margin: 4px 0 16px; }
-.list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.list li { font-size: 38px; line-height: 1.2; display: flex; align-items: center; gap: 18px; }
-.list li .emoji { width: 52px; flex: none; text-align: center; font-size: 40px; }
+.lists { display: flex; flex-direction: column; gap: 1.5rem; min-height: 0; overflow: hidden; }
+.list { background: var(--panel); border-radius: 1.25rem; padding: 1.5rem 1.75rem; }
+.list h2 { font-size: 2.875rem; margin: 0; font-weight: 600; }
+.list .sub { font-size: 1.625rem; color: var(--muted); margin: 0.25rem 0 1rem; }
+.list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.625rem; }
+.list li { font-size: 2.375rem; line-height: 1.2; display: flex; align-items: center; gap: 1.125rem; }
+.list li .emoji { width: 3.25rem; flex: none; text-align: center; font-size: 2.5rem; }
 .emoji { font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif; }
 /* With two lists, keep both visible. */
-.lists:has(.list + .list) .list li { font-size: 32px; }
-.lists:has(.list + .list) .list h2 { font-size: 38px; }
+.lists:has(.list + .list) .list li { font-size: 2rem; }
+.lists:has(.list + .list) .list h2 { font-size: 2.375rem; }
 
-.warnings { margin-top: 16px; font-size: 22px; color: var(--faint); display: flex; gap: 24px; }
+.warnings { margin-top: 1rem; font-size: 1.375rem; color: var(--faint); display: flex; gap: 1.5rem; }
+
+/* Portrait (e.g. a tablet on its side): clock and current weather side by
+   side on top, the forecast below them, then the agenda and lists stacked. */
+@media (orientation: portrait) {
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto 1fr; gap: 2rem; padding: 2.5rem 2.5rem; }
+  .side { display: grid; grid-template-columns: auto 1fr; gap: 1.5rem 3rem; align-items: center; }
+  #frag-weather, .weather { display: contents; }
+  .weather .now { justify-self: end; }
+  .weather .days { grid-column: 1 / -1; margin: 0; }
+  .weather .note { grid-column: 1 / -1; }
+  .agenda { display: flex; flex-direction: column; gap: 2rem; }
+  /* Days take the height they need; lists get the rest. */
+  .agenda > .day { flex: 0 1 auto; }
+  .agenda > .lists { flex: 1 1 0; }
+}

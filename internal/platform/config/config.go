@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -41,7 +42,15 @@ type Settings struct {
 	Location  Location            `toml:"location"`
 	Refresh   Refresh             `toml:"refresh"`
 	Display   Display             `toml:"display"`
+	Screens   map[string]Screen   `toml:"screens"`
 	Calendars map[string]Calendar `toml:"calendars"`
+}
+
+// Screen is an optional profile for one physical screen, served at
+// /display/<id>. Zero values fall back to [display].
+type Screen struct {
+	AgendaDays int     `toml:"agenda_days"`
+	TextSize   float64 `toml:"text_size"` // multiplier, 1 = default
 }
 
 // Location is used for the weather forecast and the local time zone.
@@ -178,6 +187,18 @@ func (s Settings) Validate() Problems {
 	if s.Display.AgendaDays < 1 || s.Display.AgendaDays > 7 {
 		p.errorf("display.agenda_days must be between 1 and 7")
 	}
+	for _, id := range s.ScreenIDs() {
+		sc := s.Screens[id]
+		if !screenIDRE.MatchString(id) || id == "fragments" {
+			p.errorf("screens.%s: id must be lowercase letters, digits and dashes (and not \"fragments\")", id)
+		}
+		if sc.AgendaDays != 0 && (sc.AgendaDays < 1 || sc.AgendaDays > 7) {
+			p.errorf("screens.%s: agenda_days must be between 1 and 7", id)
+		}
+		if sc.TextSize != 0 && (sc.TextSize < 0.5 || sc.TextSize > 2) {
+			p.errorf("screens.%s: text_size must be between 0.5 and 2", id)
+		}
+	}
 	if len(s.Calendars) == 0 {
 		p.warningf("no calendars configured")
 	}
@@ -191,6 +212,18 @@ func (s Settings) Validate() Problems {
 		}
 	}
 	return p
+}
+
+var screenIDRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+
+// ScreenIDs returns the screen keys in a stable order.
+func (s Settings) ScreenIDs() []string {
+	ids := make([]string, 0, len(s.Screens))
+	for id := range s.Screens {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }
 
 // CalendarIDs returns the calendar keys in a stable order.

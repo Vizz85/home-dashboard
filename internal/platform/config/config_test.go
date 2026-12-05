@@ -114,3 +114,47 @@ func TestLoadSecretsWarnsOnLoosePermissions(t *testing.T) {
 		t.Errorf("no warning expected with 0600, got %v", p.Warnings)
 	}
 }
+
+func TestScreens(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "settings.toml", `
+schema = 1
+[location]
+latitude = 48.1
+longitude = 11.3
+[calendars.mom]
+label = "Mamma"
+[screens.salotto]
+[screens.ingresso]
+agenda_days = 1
+text_size = 1.2
+[screens.Bad_Name]
+agenda_days = 9
+text_size = 3
+[screens.fragments]
+`, 0o644)
+	s, p, err := LoadSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(s.ScreenIDs(), ","); got != "Bad_Name,fragments,ingresso,salotto" {
+		t.Errorf("ids = %s", got)
+	}
+	if s.Screens["ingresso"].TextSize != 1.2 {
+		t.Errorf("ingresso = %+v", s.Screens["ingresso"])
+	}
+	all := strings.Join(p.Errors, "\n")
+	for _, want := range []string{
+		"screens.Bad_Name: id must be",
+		"screens.Bad_Name: agenda_days must be between 1 and 7",
+		"screens.Bad_Name: text_size must be between 0.5 and 2",
+		"screens.fragments: id must be",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "ingresso") || strings.Contains(all, "salotto") {
+		t.Errorf("valid screens reported: %s", all)
+	}
+}
