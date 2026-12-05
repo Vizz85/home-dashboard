@@ -76,10 +76,10 @@ func (s *Service) Reload(_ context.Context) error {
 		valid = append(valid, t)
 	}
 
-	print := fingerprint(s.dir)
+	fp := fingerprint(s.dir)
 	s.mu.Lock()
-	changed := print != s.print
-	s.templates, s.print = valid, print
+	changed := fp != s.print
+	s.templates, s.print = valid, fp
 	s.mu.Unlock()
 	if changed {
 		slog.Info("list templates loaded", "count", len(valid), "skipped", len(loaded)-len(valid)+len(failed))
