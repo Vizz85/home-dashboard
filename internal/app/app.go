@@ -130,6 +130,7 @@ func Run(ctx context.Context, opts Options) error {
 		Weather:    weatherSvc,
 		Logs:       logs,
 		System:     func() sysinfo.Info { return sysinfo.Read(sysinfo.DefaultPaths, opts.DataDir) },
+		Backup:     backupStatus(filepath.Join(opts.DataDir, "backup-status.json")),
 		Clock:      clk,
 		Translator: i18n.Italian(),
 		Location:   loc,
@@ -202,6 +203,18 @@ func users(s config.Settings, secrets config.Secrets) []auth.User {
 		slog.Warn("no users in settings.toml: nobody can sign in to the web app")
 	}
 	return out
+}
+
+// backupStatus reads the file deploy/backup.sh writes after each run.
+func backupStatus(path string) func() (webapp.BackupStatus, bool) {
+	f := filestore.File{Path: path}
+	return func() (webapp.BackupStatus, bool) {
+		var b webapp.BackupStatus
+		if err := f.Load(&b); err != nil {
+			return webapp.BackupStatus{Error: err.Error(), LastAttempt: "?"}, true
+		}
+		return b, b.LastAttempt != ""
+	}
 }
 
 // screens converts the screen profiles of settings.toml for the display.

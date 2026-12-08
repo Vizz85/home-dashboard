@@ -89,6 +89,9 @@ func setup(t *testing.T) (http.Handler, *ticks.Service, *logbuf.Buffer) {
 		System: func() sysinfo.Info {
 			return sysinfo.Info{TemperatureC: &temp, Throttled: &bits, MemTotalMB: 905, MemAvailMB: 610}
 		},
+		Backup: func() (BackupStatus, bool) {
+			return BackupStatus{LastAttempt: "2026-12-08T02:31:00Z", LastSuccess: "2026-12-08T02:31:00Z", File: "x.tar.gz", Bytes: 3 << 20}, true
+		},
 		Clock: clk, Translator: i18n.Italian(), Location: berlin, Version: "v-test", Started: now.Add(-26 * time.Hour),
 	}
 	mux := http.NewServeMux()
@@ -226,6 +229,7 @@ func TestStatus(t *testing.T) {
 		"mai caricato: 404 Not Found",
 		"Meteo", "aggiornato alle 12:45",
 		"3 caricati",
+		"Backup", "aggiornato alle 03:31 · 3,0 MB",
 		"calendar refresh failed", "calendar=waste",
 	} {
 		if !strings.Contains(body, want) {
@@ -250,5 +254,24 @@ func TestRedact(t *testing.T) {
 	in := `fetch: Get "https://calendar.google.com/calendar/ical/x/private-abc/basic.ics?x=1": timeout`
 	if got := redact(in); got != `fetch: Get "https://calendar.google.com/…": timeout` {
 		t.Errorf("redact = %q", got)
+	}
+}
+
+func TestBackupRow(t *testing.T) {
+	h := &Handler{Translator: i18n.Italian(), Location: berlin}
+	if r := h.backupRow(now); r.Value != h.Translator.T("status_backup_off") || r.Bad {
+		t.Errorf("off = %+v", r)
+	}
+	h.Backup = func() (BackupStatus, bool) {
+		return BackupStatus{LastAttempt: "2026-12-08T02:30:00Z", LastSuccess: "2026-12-06T02:30:00Z", Error: "network share not reachable"}, true
+	}
+	if r := h.backupRow(now); !r.Bad || !strings.Contains(r.Value, "dom 6 dic 03:30") || !strings.Contains(r.Value, "not reachable") {
+		t.Errorf("failed = %+v", r)
+	}
+	h.Backup = func() (BackupStatus, bool) {
+		return BackupStatus{LastAttempt: "2026-12-06T02:30:00Z", LastSuccess: "2026-12-06T02:30:00Z", File: "x"}, true
+	}
+	if r := h.backupRow(now); !r.Bad {
+		t.Errorf("two nights without a backup not flagged: %+v", r)
 	}
 }

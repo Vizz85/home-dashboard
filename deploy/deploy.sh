@@ -13,10 +13,10 @@ remote_dir=home-dashboard-deploy
 
 echo "==> Copying to $host:~/$remote_dir"
 ssh "$host" "mkdir -p $remote_dir/systemd"
-scp -q deploy/install.sh deploy/journald-home-dashboard.conf "$host:$remote_dir/"
+scp -q deploy/install.sh deploy/backup.sh deploy/journald-home-dashboard.conf "$host:$remote_dir/"
 scp -q deploy/systemd/* "$host:$remote_dir/systemd/"
 scp -q "$bin" "$host:$remote_dir/home-dashboard"
-ssh "$host" "chmod +x $remote_dir/install.sh $remote_dir/home-dashboard"
+ssh "$host" "chmod +x $remote_dir/install.sh $remote_dir/backup.sh $remote_dir/home-dashboard"
 
 if ! ssh "$host" "systemctl cat home-dashboard.service >/dev/null 2>&1"; then
   cat <<EOF
@@ -31,6 +31,7 @@ fi
 echo "==> Installing and restarting"
 ssh -t "$host" "sudo install -m 0755 $remote_dir/home-dashboard /usr/local/bin/home-dashboard \
   && sudo install -m 0644 $remote_dir/systemd/* /etc/systemd/system/ \
+  && { [ ! -d /usr/local/lib/home-dashboard ] || sudo install -m 0755 $remote_dir/backup.sh /usr/local/lib/home-dashboard/; } \
   && sudo systemctl daemon-reload \
   && sudo systemctl restart home-dashboard"
 
