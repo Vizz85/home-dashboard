@@ -58,6 +58,12 @@ type User struct {
 type Screen struct {
 	AgendaDays int     `toml:"agenda_days"`
 	TextSize   float64 `toml:"text_size"` // multiplier, 1 = default
+	// Optional: a tablet running Fully Kiosk with Remote Administration.
+	// The server switches its screen on at screen_on and off at screen_off;
+	// the password is in the secrets file under [screens.<id>].
+	Tablet    string `toml:"tablet"` // host or IP, port 2323 by default
+	ScreenOn  string `toml:"screen_on"`
+	ScreenOff string `toml:"screen_off"`
 }
 
 // Location is used for the weather forecast and the local time zone.
@@ -205,6 +211,15 @@ func (s Settings) Validate() Problems {
 		if sc.TextSize != 0 && (sc.TextSize < 0.5 || sc.TextSize > 2) {
 			p.errorf("screens.%s: text_size must be between 0.5 and 2", id)
 		}
+		if sc.Tablet != "" {
+			for k, v := range map[string]string{"screen_on": sc.ScreenOn, "screen_off": sc.ScreenOff} {
+				if _, err := time.Parse("15:04", v); err != nil || len(v) != 5 {
+					p.errorf("screens.%s: %s must be HH:MM when tablet is set", id, k)
+				}
+			}
+		} else if sc.ScreenOn != "" || sc.ScreenOff != "" {
+			p.warningf("screens.%s: screen_on/screen_off are ignored without tablet", id)
+		}
 	}
 	if len(s.Calendars) == 0 {
 		p.warningf("no calendars configured")
@@ -275,6 +290,12 @@ func (s Settings) TimeLocation() *time.Location {
 type Secrets struct {
 	Calendars map[string]CalendarSecret `toml:"calendars"`
 	Users     map[string]UserSecret     `toml:"users"`
+	Screens   map[string]ScreenSecret   `toml:"screens"`
+}
+
+// ScreenSecret holds the Fully Kiosk Remote Administration password.
+type ScreenSecret struct {
+	FullyPassword string `toml:"fully_password"`
 }
 
 // UserSecret holds the PIN of one web app user.

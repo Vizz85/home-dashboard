@@ -61,6 +61,34 @@ the screen does not wake up reliably, rely on the wake/sleep schedule; later
 the server can switch the screen through Fully's REST interface, or a presence
 sensor (ESP32) can do it.
 
+## Screen on and off from the server
+
+Instead of (or in addition to) Fully's own schedule, the server can switch
+the screen: on at `screen_on`, off at `screen_off`, and on again whenever a
+new list appears in between, so a routine is seen even if the screen went
+dark. It also reads battery and screen state every five minutes for
+`/status`, which flags a battery outside 20–85 % (battery protection should
+keep it at 40–60 %) or a tablet that is not charging.
+
+1. In Fully: *Remote Administration (PLUS)* on, set a password, allow it
+   from the local network.
+2. In `settings.toml` of the configuration repository:
+   ```toml
+   [screens.hallway]
+   tablet     = "192.168.178.60"   # the tablet's fixed IP
+   screen_on  = "06:15"
+   screen_off = "22:30"
+   ```
+3. In the secrets file on the Pi:
+   ```toml
+   [screens.hallway]
+   fully_password = "..."
+   ```
+4. `sudo systemctl restart home-dashboard`.
+
+Commands are sent only when something changes, so switching the screen off
+by hand lasts until the next change.
+
 ## 3. On the wall
 
 - Mount: two rails (sciuU or similar), about 167 mm apart horizontally for the

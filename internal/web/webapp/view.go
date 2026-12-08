@@ -11,6 +11,7 @@ import (
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/screenpower"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 	"github.com/Vizz85/home-dashboard/internal/platform/sysinfo"
 	"github.com/Vizz85/home-dashboard/internal/web/auth"
@@ -164,6 +165,11 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 	d.Sources = append(d.Sources, h.sourceRow(tr("status_weather"), ws.LastSuccess, ws.LastError, now, ""))
 	d.Sources = append(d.Sources, statusRow{Label: tr("status_templates"), Value: tr("status_loaded", len(h.Lists.Templates()))})
 	d.Sources = append(d.Sources, h.backupRow(now))
+	if h.Screens != nil {
+		for _, st := range h.Screens() {
+			d.Sources = append(d.Sources, h.tabletRow(st, now))
+		}
+	}
 
 	for _, e := range h.Logs.Recent() {
 		d.Logs = append(d.Logs, logRow{
@@ -175,6 +181,46 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	h.render(w, http.StatusOK, "status", d)
+}
+
+func (h *Handler) tabletRow(st screenpower.State, now time.Time) statusRow {
+	tr := h.Translator.T
+	row := statusRow{Label: tr("status_tablet", st.ScreenID)}
+	var parts []string
+	if in := st.Info; !st.InfoAt.IsZero() {
+		if in.ScreenOn != nil {
+			if *in.ScreenOn {
+				parts = append(parts, tr("tablet_screen_on"))
+			} else {
+				parts = append(parts, tr("tablet_screen_off"))
+			}
+		}
+		if in.Battery != nil {
+			parts = append(parts, tr("tablet_battery", *in.Battery))
+			// With battery protection the charge stays between 40 and 60 %.
+			if *in.Battery > 85 || *in.Battery < 20 {
+				row.Bad = true
+			}
+		}
+		if in.Plugged != nil && !*in.Plugged {
+			parts = append(parts, tr("tablet_unplugged"))
+			row.Bad = true
+		}
+	}
+	if st.LastCommand != "" {
+		parts = append(parts, tr("tablet_last_"+st.LastCommand, h.when(st.LastAt.In(h.Location), now)))
+	}
+	for _, e := range []string{st.LastError, st.InfoError} {
+		if e != "" {
+			parts = append(parts, tr("status_last_error", redact(e)))
+			row.Bad = true
+		}
+	}
+	if len(parts) == 0 {
+		parts = append(parts, tr("status_pending"))
+	}
+	row.Value = strings.Join(parts, " · ")
+	return row
 }
 
 // backupStale is how old the last good backup may be before it is flagged:
