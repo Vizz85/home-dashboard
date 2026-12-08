@@ -4,8 +4,10 @@ import (
 	"sort"
 	"time"
 
+	"github.com/Vizz85/home-dashboard/internal/adapter/imaging"
 	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/photos"
 )
 
 // combinedLists puts the lists from templates and the date lists created in
@@ -34,4 +36,15 @@ func merge(a, b []lists.List) []lists.List {
 	out := append(append([]lists.List(nil), a...), b...)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Until.Before(out[j].Until) })
 	return out
+}
+
+// photoProcessor adapts the imaging package to the photos service.
+type photoProcessor struct{ p *imaging.Processor }
+
+func (a photoProcessor) Process(data []byte) (photos.Processed, error) {
+	r, err := a.p.Process(data)
+	if err != nil {
+		return photos.Processed{}, err
+	}
+	return photos.Processed{Display: r.Display, Thumb: r.Thumb, Width: r.Width, Height: r.Height, Taken: r.Taken, Format: r.Original}, nil
 }

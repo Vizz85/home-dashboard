@@ -7,8 +7,12 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/display.css?v={{.Version}}">
 </head>
-<body data-version="{{.Version}}" data-timezone="{{.Timezone}}" data-base="{{.Base}}">
+<body data-version="{{.Version}}" data-timezone="{{.Timezone}}" data-base="{{.Base}}" class="mode-{{.Agenda.Mode}}">
 {{template "icons"}}
+<section class="slideshow" id="slideshow" aria-hidden="true" data-interval="{{.Interval}}">
+  <img class="photo" alt=""><img class="photo" alt="">
+  <div id="frag-photobar">{{template "photobar" .PhotoBar}}</div>
+</section>
 <main class="layout">
   <aside class="side">
     <div id="frag-header">{{template "header" .Header}}</div>
@@ -20,8 +24,16 @@
 </body>
 </html>{{end}}
 
+{{define "photobar"}}
+<div class="photobar">
+  <span class="clock js-clock">{{.Time}}</span>
+  {{if .Temp}}<span class="temp"><svg class="wx small wx-{{.Kind}}" aria-hidden="true"><use href="#wx-{{.Kind}}"/></svg>{{.Temp}}</span>{{end}}
+  {{if .HasNext}}<span class="next">{{.Next}}</span>{{end}}
+</div>
+{{end}}
+
 {{define "header"}}
-<div class="clock" id="clock">{{.Time}}</div>
+<div class="clock js-clock" id="clock">{{.Time}}</div>
 <div class="date">{{.Date}}</div>
 {{end}}
 
@@ -51,7 +63,7 @@
 {{end}}
 
 {{define "agenda"}}
-<div class="agenda">
+<div class="agenda" data-mode="{{.Mode}}">
 {{range .Days}}
   <section class="day">
     <h2>{{.Title}}{{if .Date}} <span class="date">{{.Date}}</span>{{end}}</h2>

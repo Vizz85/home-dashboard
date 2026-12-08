@@ -5,7 +5,6 @@
 
   const version = document.body.dataset.version;
   const base = document.body.dataset.base || "/display"; // e.g. /display/hallway
-  const clock = document.getElementById("clock");
   // Use the configured timezone, not the browser's, so the clock always
   // matches the server-rendered agenda.
   const timeZone = document.body.dataset.timezone || undefined;
@@ -18,9 +17,8 @@
       location.reload(); // new day: fresh date, agenda and weather
       return;
     }
-    if (clock) {
-      clock.textContent = now.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone });
-    }
+    const text = now.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", timeZone });
+    for (const el of document.querySelectorAll(".js-clock")) el.textContent = text;
   }
 
   async function load(name) {
@@ -28,11 +26,74 @@
     if (!target) return;
     try {
       const res = await fetch(base + "/fragments/" + name, { cache: "no-store" });
-      if (res.ok) target.innerHTML = await res.text();
+      if (res.ok) {
+        target.innerHTML = await res.text();
+        if (name === "agenda") applyMode();
+      }
     } catch (_) {
       // Server unreachable: keep what is on screen, SSE reconnect will retry.
     }
   }
+
+  // --- Slideshow (docs: the server decides the mode, see display.go) ---
+  const show = document.getElementById("slideshow");
+  const layers = show ? show.querySelectorAll("img.photo") : [];
+  const interval = (Number(show && show.dataset.interval) || 45) * 1000;
+  let photos = [];
+  let next = 0;
+  let front = 0;
+  let timer = null;
+  let peekUntil = 0; // a tap shows the agenda for a while
+
+  async function loadPhotos() {
+    try {
+      const res = await fetch("/display/photos.json", { cache: "no-store" });
+      if (res.ok) photos = await res.json();
+    } catch (_) { /* keep the old list */ }
+    if (next >= photos.length) next = 0;
+  }
+
+  function showNext() {
+    if (photos.length === 0) return;
+    const p = photos[next];
+    next = (next + 1) % photos.length;
+    const back = layers[1 - front];
+    back.onload = () => {
+      back.classList.add("visible");
+      layers[front].classList.remove("visible");
+      front = 1 - front;
+    };
+    back.src = p.url;
+  }
+
+  function startSlideshow() {
+    if (timer || !show) return;
+    loadPhotos().then(() => {
+      showNext();
+      timer = setInterval(showNext, interval);
+    });
+  }
+
+  function stopSlideshow() {
+    clearInterval(timer);
+    timer = null;
+  }
+
+  function applyMode() {
+    const el = document.querySelector("#frag-agenda .agenda");
+    let mode = (el && el.dataset.mode) || "dashboard";
+    if (Date.now() < peekUntil) mode = "dashboard";
+    document.body.classList.toggle("mode-photos", mode === "photos");
+    document.body.classList.toggle("mode-dashboard", mode !== "photos");
+    if (mode === "photos") startSlideshow(); else stopSlideshow();
+  }
+
+  document.addEventListener("click", () => {
+    if (!document.body.classList.contains("mode-photos")) return;
+    peekUntil = Date.now() + 2 * 60 * 1000;
+    applyMode();
+    setTimeout(applyMode, 2 * 60 * 1000 + 500);
+  });
 
   let reconnecting = false;
   const events = new EventSource("/events");
@@ -51,6 +112,7 @@
   events.addEventListener("agenda", () => load("agenda"));
   events.addEventListener("weather", () => { load("weather"); load("agenda"); }); // lists use the forecast
   events.addEventListener("lists", () => load("agenda"));
+  events.addEventListener("photos", () => { loadPhotos(); load("agenda"); });
   events.onerror = () => { reconnecting = true; };
 
   // Report JavaScript errors to the server: they appear in the journal and
@@ -75,5 +137,6 @@
   tick();
   setInterval(tick, 1000);
   // "In corso", "tra 25 min" and the lists depend on the time, not only on changes.
-  setInterval(() => load("agenda"), 60 * 1000);
+  setInterval(() => { load("agenda"); load("photobar"); }, 60 * 1000);
+  applyMode();
 })();

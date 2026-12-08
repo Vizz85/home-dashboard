@@ -2,7 +2,9 @@
 # Nightly backup of the service's data directory to the network share
 # (the USB stick on the FRITZ!Box). Run by home-dashboard-backup.timer as root.
 #
-# Keeps one archive per day and deletes all but the newest $KEEP.
+# Keeps one archive per day and deletes all but the newest $KEEP. Photos are
+# not in the archives (they would make each one large): they are copied once
+# to <share>/photos and kept there, also after being deleted on the Pi.
 # The configuration repository is skipped (it lives on GitHub) and so are the
 # secrets (in /etc, saved once by hand). The result goes to the journal and
 # to backup-status.json, which the status page shows.
@@ -50,11 +52,22 @@ mkdir -p "$dest" || fail "cannot create $dest"
 
 name=home-dashboard-$(date +%Y-%m-%d).tar.gz
 tmp=$dest/.$name.partial
-tar -czf "$tmp" -C "$DATA_DIR" --exclude=./config --exclude=./.ssh --exclude='./.backup-status.*' . \
+tar -czf "$tmp" -C "$DATA_DIR" --exclude=./config --exclude=./.ssh --exclude=./photos --exclude='./.backup-status.*' . \
   || { rm -f "$tmp"; fail "tar failed"; }
 gzip -t "$tmp" || { rm -f "$tmp"; fail "archive is corrupt"; }
 mv -f "$tmp" "$dest/$name" || fail "cannot move the archive into place"
 bytes=$(stat -c %s "$dest/$name")
+
+# Photos: copy originals that are not there yet. Display and thumbnail
+# versions can be made again from them.
+if [[ -d $DATA_DIR/photos/original ]]; then
+  mkdir -p "$MOUNT/photos" || fail "cannot create $MOUNT/photos"
+  for f in "$DATA_DIR"/photos/original/*; do
+    [[ -f $f ]] || continue
+    dst=$MOUNT/photos/$(basename "$f")
+    [[ -e $dst ]] || cp --preserve=timestamps "$f" "$dst" || fail "copying $(basename "$f") failed"
+  done
+fi
 
 # Keep the newest $KEEP archives.
 mapfile -t old < <(ls -1 "$dest"/home-dashboard-*.tar.gz 2>/dev/null | sort -r | tail -n +"$((KEEP + 1))")

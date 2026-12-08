@@ -144,3 +144,16 @@ details.new summary { cursor: pointer; color: var(--accent); padding: 0.5rem 0; 
   .who span { display: none; } /* keep the tabs on one line; the name is on the lists */
   .bar nav a { padding: 0.5rem 0.625rem; }
 }
+
+/* Photos */
+.upload { background: var(--panel); border-radius: 1rem; padding: 1rem; margin: 1rem 0; }
+.upload .pick input { color: var(--muted); }
+.ok { color: var(--ok); }
+.grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.75rem; }
+.grid li { background: var(--panel); border-radius: 0.75rem; overflow: hidden; display: flex; flex-direction: column; }
+.grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; background: var(--panel-2); }
+.grid li.hidden img { opacity: 0.35; }
+.grid small { color: var(--faint); font-size: 0.75rem; padding: 0.375rem 0.5rem 0; }
+.grid .actions { display: flex; justify-content: space-between; padding: 0 0.25rem; }
+.grid .actions form { margin: 0; }
+button.danger { color: var(--bad); }

@@ -14,6 +14,7 @@
 <header class="bar">
   <nav>
     <a href="/app"{{if eq .Page "lists"}} aria-current="page"{{end}}>{{t "nav_lists"}}</a>
+    <a href="/app/photos"{{if eq .Page "photos"}} aria-current="page"{{end}}>{{t "nav_photos"}}</a>
     <a href="/app/templates"{{if eq .Page "templates"}} aria-current="page"{{end}}>{{t "nav_templates"}}</a>
     <a href="/status"{{if eq .Page "status"}} aria-current="page"{{end}}>{{t "nav_status"}}</a>
   </nav>
@@ -178,5 +179,74 @@
   </dl>
   <p class="hint">{{t "templates_edit_hint"}}</p>
 </main>
+</body>
+</html>{{end}}
+
+{{define "photos"}}{{template "head" (t "photos_title")}}
+<link rel="stylesheet" href="/app/static/app.css?v={{.Version}}">
+</head>
+<body data-version="{{.Version}}">
+{{template "nav" (navData "photos" .User.Name)}}
+<main>
+  <h1>{{t "photos_title"}}</h1>
+  <p class="hint">{{t "photos_hint"}}</p>
+  <form method="post" action="/app/photos" enctype="multipart/form-data" class="form upload" id="upload">
+    <label class="pick">{{t "photos_pick"}}<input type="file" name="photos" accept="image/jpeg,image/png" multiple required></label>
+    <button type="submit" class="primary">{{t "photos_upload"}}</button>
+    <p class="hint" id="progress" hidden></p>
+    {{if .Message}}<p class="ok" role="status">{{.Message}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+  </form>
+  <p class="hint">{{t "photos_count" .Count .Visible}}</p>
+  {{if not .Photos}}<p class="empty">{{t "photos_empty"}}</p>{{end}}
+  <ul class="grid">
+  {{range .Photos}}
+    <li id="p-{{.ID}}"{{if .Hidden}} class="hidden"{{end}}>
+      <img src="/app/photos/{{.ID}}/thumb.jpg" alt="" loading="lazy">
+      <small>{{.Info}}{{if .Hidden}} · {{t "photos_hidden"}}{{end}}</small>
+      <div class="actions">
+        {{if .Hidden}}
+        <form method="post" action="/app/photos/{{.ID}}/show"><button type="submit" class="link">{{t "photos_show"}}</button></form>
+        {{else}}
+        <form method="post" action="/app/photos/{{.ID}}/hide"><button type="submit" class="link">{{t "photos_hide"}}</button></form>
+        {{end}}
+        <form method="post" action="/app/photos/{{.ID}}/delete" data-confirm="{{t "photos_delete_confirm"}}"><button type="submit" class="link danger">{{t "photos_delete"}}</button></form>
+      </div>
+    </li>
+  {{end}}
+  </ul>
+</main>
+<script>
+// Uploads the photos one at a time, so each request stays small and the
+// progress is visible. Without JavaScript the form uploads them together.
+(() => {
+  const form = document.getElementById("upload");
+  const progress = document.getElementById("progress");
+  const label = {{t "photos_uploading"}};
+  form.addEventListener("submit", async (ev) => {
+    const files = form.photos.files;
+    if (!files.length) return;
+    ev.preventDefault();
+    form.querySelector("button").disabled = true;
+    progress.hidden = false;
+    const failed = [];
+    for (let i = 0; i < files.length; i++) {
+      progress.textContent = label.replace("%d", i + 1).replace("%d", files.length);
+      const body = new FormData();
+      body.append("photos", files[i]);
+      try {
+        const res = await fetch(form.action, { method: "POST", body, headers: { "X-Fragment": "photos" } });
+        if (!res.ok) failed.push(await res.text());
+      } catch (_) {
+        failed.push(files[i].name);
+      }
+    }
+    if (failed.length) alert(failed.join("\n"));
+    location.href = "/app/photos?ok=" + (files.length - failed.length);
+  });
+  document.querySelectorAll("form[data-confirm]").forEach((f) =>
+    f.addEventListener("submit", (ev) => { if (!confirm(f.dataset.confirm)) ev.preventDefault(); }));
+})();
+</script>
 </body>
 </html>{{end}}

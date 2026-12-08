@@ -47,6 +47,16 @@ type AgendaView struct {
 	Days     []AgendaDayView
 	Lists    []ListView
 	Warnings []string
+	Mode     string // dashboard | photos, read by the page script
+}
+
+// PhotoBarView is the thin bar shown over the photos.
+type PhotoBarView struct {
+	Time    string
+	Temp    string
+	Kind    weather.Kind
+	Next    string // "Domani 08:00 · Nuoto"
+	HasNext bool
 }
 
 // ListView is an active checklist or routine.
@@ -216,6 +226,29 @@ func (v views) timeLabel(e agenda.Event, dayStart, dayEnd time.Time) string {
 	default:
 		return fmt.Sprintf("%s–%s", i18n.Clock(start), i18n.Clock(end))
 	}
+}
+
+// photoBar shows the time, the temperature and the next event of today or
+// tomorrow.
+func (v views) photoBar(a AgendaReader, f weather.Forecast, ok bool) PhotoBarView {
+	b := PhotoBarView{Time: i18n.Clock(v.now)}
+	if ok {
+		b.Temp, b.Kind = degrees(f.Current.TemperatureC), weather.KindOf(f.Current.Code)
+	}
+	today := agenda.StartOfDay(v.now)
+	for _, e := range a.Events(v.now, today.AddDate(0, 0, 2)) {
+		if e.AllDay || !e.Start.After(v.now) {
+			continue
+		}
+		start := e.Start.In(v.loc)
+		day := v.tr.T("today")
+		if !start.Before(today.AddDate(0, 0, 1)) {
+			day = v.tr.T("tomorrow")
+		}
+		b.Next, b.HasNext = fmt.Sprintf("%s %s · %s", day, i18n.Clock(start), e.Title), true
+		break
+	}
+	return b
 }
 
 func degrees(c float64) string {
