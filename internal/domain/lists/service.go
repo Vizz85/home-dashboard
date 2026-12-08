@@ -104,8 +104,18 @@ func (s *Service) Upcoming() []List {
 	return EventLists(templates, f, agenda.StartOfDay(f.Now).AddDate(0, 0, 1))
 }
 
+// Preview returns the lists that day would show (see the package function).
+func (s *Service) Preview(day time.Time) []List {
+	f, templates := s.factsAt(agenda.StartOfDay(day.In(s.loc)).Add(12 * time.Hour))
+	return Preview(templates, f)
+}
+
 func (s *Service) facts() (Facts, []Template) {
-	now := s.clock.Now().In(s.loc)
+	return s.factsAt(s.clock.Now())
+}
+
+func (s *Service) factsAt(t time.Time) (Facts, []Template) {
+	now := t.In(s.loc)
 	today := agenda.StartOfDay(now)
 	f := Facts{Now: now, Events: s.events.AllEvents(today, today.AddDate(0, 0, 2))}
 	if fc, ok := s.forecast.Latest(); ok {

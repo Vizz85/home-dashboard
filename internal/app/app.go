@@ -18,6 +18,7 @@ import (
 	"github.com/Vizz85/home-dashboard/internal/adapter/ics"
 	"github.com/Vizz85/home-dashboard/internal/adapter/openmeteo"
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
@@ -91,6 +92,11 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("load ticks: %w", err)
 	}
+	datesSvc, err := datelists.NewService(filestore.File{Path: filepath.Join(opts.DataDir, "date-lists.json")}, clk, loc, publish)
+	if err != nil {
+		return fmt.Errorf("load date lists: %w", err)
+	}
+	allLists := combinedLists{templates: listsSvc, dates: datesSvc}
 	authn, err := auth.New(users(settings, secrets), filestore.File{Path: filepath.Join(opts.DataDir, "sessions.json")}, clk)
 	if err != nil {
 		return fmt.Errorf("load sessions: %w", err)
@@ -113,7 +119,7 @@ func Run(ctx context.Context, opts Options) error {
 	(&display.Handler{
 		Agenda:     agendaSvc,
 		Weather:    weatherSvc,
-		Lists:      listsSvc,
+		Lists:      allLists,
 		Ticks:      ticksSvc,
 		Clock:      clk,
 		Translator: i18n.Italian(),
@@ -124,8 +130,9 @@ func Run(ctx context.Context, opts Options) error {
 	}).Register(mux)
 	(&webapp.Handler{
 		Auth:       authn,
-		Lists:      listsSvc,
+		Lists:      allLists,
 		Ticks:      ticksSvc,
+		Dates:      datesSvc,
 		Agenda:     agendaSvc,
 		Weather:    weatherSvc,
 		Logs:       logs,

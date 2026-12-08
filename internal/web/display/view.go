@@ -238,8 +238,10 @@ func (v views) lists(active []lists.List, ticked func(key string) map[string]tic
 		lv := ListView{Name: l.Name, Icon: lists.Icon(l.Icon)}
 		if l.Event != nil {
 			lv.Subtitle = v.tr.T("list_event", l.Event.Title, i18n.Clock(l.Event.Start.In(v.loc)))
+		} else if u := l.Until.In(v.loc); u.Equal(agenda.StartOfDay(u)) {
+			lv.Subtitle = v.tr.T("all_day") // a list of a day, until midnight
 		} else {
-			lv.Subtitle = v.tr.T("until", i18n.Clock(l.Until.In(v.loc)))
+			lv.Subtitle = v.tr.T("until", i18n.Clock(u))
 		}
 		n := 0
 		for _, it := range l.Items {
