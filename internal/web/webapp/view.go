@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 	"github.com/Vizz85/home-dashboard/internal/platform/sysinfo"
@@ -32,16 +34,44 @@ type itemView struct {
 	By     string // "Mamma, 07:12"
 }
 
-func (h *Handler) listViews() []listView {
+func (h *Handler) userNames() map[string]string {
 	names := map[string]string{}
 	for _, u := range h.Auth.Users() {
 		names[u.ID] = u.Name
 	}
+	return names
+}
+
+// datedWhen formats "sabato 12 dicembre, dalle 14:00".
+func (h *Handler) datedWhen(l datelists.List) string {
+	tr := h.Translator
+	when := l.Date
+	if d, err := time.ParseInLocation("2006-01-02", l.Date, h.Location); err == nil {
+		when = i18n.Capitalize(tr.LongDate(d))
+	}
+	switch {
+	case l.From == "00:00" && l.To == "24:00":
+		return when
+	case l.To == "24:00":
+		return when + ", " + tr.T("from", l.From)
+	case l.From == "00:00":
+		return when + ", " + tr.T("until", l.To)
+	default:
+		return when + ", " + tr.T("when_window", l.From, l.To)
+	}
+}
+
+func (h *Handler) listViews() []listView {
+	names := h.userNames()
 	var out []listView
 	for _, l := range h.Lists.Upcoming() {
 		lv := listView{Key: l.Key, Name: l.Name, Icon: lists.Icon(l.Icon), Total: len(l.Items)}
 		if l.Event != nil {
 			lv.Subtitle = h.Translator.T("list_event", l.Event.Title, i18n.Clock(l.Event.Start.In(h.Location)))
+		} else if u := l.Until.In(h.Location); u.Equal(agenda.StartOfDay(u)) {
+			lv.Subtitle = h.Translator.T("all_day")
+		} else if !l.Until.IsZero() {
+			lv.Subtitle = h.Translator.T("until", i18n.Clock(u))
 		}
 		ticked := h.Ticks.Ticked(l.Key)
 		for _, it := range l.Items {

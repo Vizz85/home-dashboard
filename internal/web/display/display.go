@@ -10,11 +10,13 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/photos"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
@@ -50,18 +52,29 @@ type TickReader interface {
 	Ticked(list string) map[string]ticks.Tick
 }
 
+// PhotoReader is what the display needs for the slideshow.
+type PhotoReader interface {
+	Slideshow() []photos.Photo
+	Path(id string, kind photos.Kind) (string, error)
+}
+
 // Handler renders the display.
 type Handler struct {
-	Agenda     AgendaReader
-	Weather    WeatherReader
-	Lists      ListsReader // optional
-	Ticks      TickReader  // optional
-	Clock      clock.Clock
-	Translator *i18n.Translator
-	Location   *time.Location
-	AgendaDays int
-	Screens    map[string]Screen // optional profiles served at /display/<id>
-	Version    string
+	Agenda  AgendaReader
+	Weather WeatherReader
+	Lists   ListsReader // optional
+	Ticks   TickReader  // optional
+	Photos  PhotoReader // optional; without photos the display never switches to them
+	// UpcomingWindow: with no event starting within it (and none in
+	// progress, and no list shown) the display shows photos.
+	UpcomingWindow time.Duration
+	PhotoInterval  time.Duration // how long each photo stays
+	Clock          clock.Clock
+	Translator     *i18n.Translator
+	Location       *time.Location
+	AgendaDays     int
+	Screens        map[string]Screen // optional profiles served at /display/<id>
+	Version        string
 
 	tmpl *template.Template
 
@@ -90,6 +103,8 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /display/{screen}", h.page)
 	mux.HandleFunc("GET /display/{screen}/fragments/{name}", h.fragment)
 	mux.HandleFunc("POST /display/errors", h.clientError)
+	mux.HandleFunc("GET /display/photos.json", h.photoList)
+	mux.HandleFunc("GET /display/photos/{file}", h.photoFile)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/display", http.StatusFound)
 	})
@@ -104,6 +119,8 @@ type PageData struct {
 	Header   HeaderView
 	Weather  WeatherView
 	Agenda   AgendaView
+	PhotoBar PhotoBarView
+	Interval int // seconds per photo
 }
 
 // screen resolves the profile named in the URL. The plain /display uses the
@@ -138,7 +155,14 @@ func (h *Handler) data(sc Screen, base string) PageData {
 			a.Days = a.Days[:1] // lists take the place of tomorrow
 		}
 	}
+	a.Mode = h.mode(v.now, a)
+	interval := int(h.PhotoInterval / time.Second)
+	if interval < 5 {
+		interval = 45
+	}
 	return PageData{
+		PhotoBar: v.photoBar(h.Agenda, f, ok),
+		Interval: interval,
 		Version:  h.Version,
 		Timezone: h.Location.String(),
 		Base:     base,
@@ -147,6 +171,55 @@ func (h *Handler) data(sc Screen, base string) PageData {
 		Weather:  v.weather(f, ok, h.Weather.Status()),
 		Agenda:   a,
 	}
+}
+
+// mode decides between the agenda and the slideshow: photos only when there
+// are some, no list is shown and nothing happens within the window.
+func (h *Handler) mode(now time.Time, a AgendaView) string {
+	if h.Photos == nil || len(a.Lists) > 0 || h.UpcomingWindow <= 0 || len(h.Photos.Slideshow()) == 0 {
+		return "dashboard"
+	}
+	until := now.Add(h.UpcomingWindow)
+	for _, e := range h.Agenda.Events(now, until) {
+		if !e.AllDay {
+			return "dashboard" // in progress or starting soon
+		}
+	}
+	return "photos"
+}
+
+type photoJSON struct {
+	URL    string `json:"url"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+}
+
+func (h *Handler) photoList(w http.ResponseWriter, _ *http.Request) {
+	out := []photoJSON{}
+	if h.Photos != nil {
+		for _, p := range h.Photos.Slideshow() {
+			out = append(out, photoJSON{URL: "/display/photos/" + p.ID + ".jpg", Width: p.Width, Height: p.Height})
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+func (h *Handler) photoFile(w http.ResponseWriter, r *http.Request) {
+	if h.Photos == nil {
+		http.NotFound(w, r)
+		return
+	}
+	id, ok := strings.CutSuffix(r.PathValue("file"), ".jpg")
+	path, err := h.Photos.Path(id, photos.Display)
+	if !ok || err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	// A photo never changes under its id.
+	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	http.ServeFile(w, r, path) //nolint:gosec // G703: Path only accepts ids of existing photos (16 hex digits)
 }
 
 func (h *Handler) ticked(key string) map[string]ticks.Tick {
@@ -179,6 +252,8 @@ func (h *Handler) fragment(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "agenda", d.Agenda)
 	case "header":
 		h.render(w, "header", d.Header)
+	case "photobar":
+		h.render(w, "photobar", d.PhotoBar)
 	default:
 		http.NotFound(w, r)
 	}
