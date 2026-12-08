@@ -22,6 +22,7 @@ import (
 	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/photos"
+	"github.com/Vizz85/home-dashboard/internal/domain/screenpower"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
@@ -119,6 +120,11 @@ func Run(ctx context.Context, opts Options) error {
 	// Picks up template changes (edits, git pulls) without a restart.
 	go scheduler.Every(ctx, "list templates", settings.Refresh.Config.Duration, listsSvc.Reload)
 	go scheduler.Every(ctx, "weather", settings.Refresh.Weather.Duration, weatherSvc.Refresh)
+	power := screenpower.New(tablets(settings, secrets), allLists, clk, loc)
+	if len(power.States()) > 0 {
+		go scheduler.Every(ctx, "screen power", time.Minute, power.Tick)
+		go scheduler.Every(ctx, "tablet info", 5*time.Minute, power.RefreshInfo)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -146,6 +152,7 @@ func Run(ctx context.Context, opts Options) error {
 		Ticks:      ticksSvc,
 		Dates:      datesSvc,
 		Photos:     photoSvc,
+		Screens:    power.States,
 		Agenda:     agendaSvc,
 		Weather:    weatherSvc,
 		Logs:       logs,

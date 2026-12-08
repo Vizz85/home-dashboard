@@ -16,6 +16,7 @@ import (
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/screenpower"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
@@ -83,6 +84,7 @@ type Handler struct {
 	Ticks      TickStore
 	Dates      DateLists
 	Photos     PhotoManager
+	Screens    func() []screenpower.State // tablets controlled by the server; nil = none
 	Agenda     AgendaStatus
 	Weather    WeatherStatus
 	Logs       LogReader

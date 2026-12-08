@@ -17,6 +17,7 @@ import (
 	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/photos"
+	"github.com/Vizz85/home-dashboard/internal/domain/screenpower"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
@@ -439,3 +440,19 @@ func TestPhotos(t *testing.T) {
 // h2t returns an Italian text, so tests do not spell Italian words that
 // the spell checker takes for English typos.
 func h2t(key string, args ...any) string { return i18n.Italian().T(key, args...) }
+
+func TestTabletRow(t *testing.T) {
+	h := &Handler{Translator: i18n.Italian(), Location: berlin}
+	b, on, plugged := 92, true, true
+	r := h.tabletRow(screenpower.State{
+		ScreenID: "hallway", LastCommand: "screenOn", LastAt: now.Add(-time.Hour),
+		Info: screenpower.Info{Battery: &b, ScreenOn: &on, Plugged: &plugged}, InfoAt: now,
+	}, now)
+	if r.Label != "Tablet hallway" || r.Value != "schermo acceso · batteria 92% · acceso dal server alle 12:05" || !r.Bad {
+		t.Errorf("row = %+v", r)
+	}
+	r = h.tabletRow(screenpower.State{ScreenID: "hallway", LastError: `fully 192.168.178.60:2323: dial tcp: connection refused`}, now)
+	if !r.Bad || !strings.Contains(r.Value, "connection refused") {
+		t.Errorf("error row = %+v", r)
+	}
+}
