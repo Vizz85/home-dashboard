@@ -219,7 +219,7 @@ func (h *Handler) photoFile(w http.ResponseWriter, r *http.Request) {
 	}
 	// A photo never changes under its id.
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	http.ServeFile(w, r, path)
+	http.ServeFile(w, r, path) //nolint:gosec // G703: Path only accepts ids of existing photos (16 hex digits)
 }
 
 func (h *Handler) ticked(key string) map[string]ticks.Tick {
