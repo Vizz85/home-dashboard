@@ -16,8 +16,8 @@ Early development.
 | --- | --- | --- |
 | 0 | Project skeleton, CI, Pi setup | done (Pi setup pending) |
 | 1 | Read-only dashboard: clock, weather, agenda from ICS calendars | done |
-| 2 | Checklists and routines, web app, live updates | in progress |
-| 3 | Photo upload and slideshow, automatic screen modes | planned |
+| 2 | Checklists and routines, web app, live updates | done |
+| 3 | Photo upload and slideshow, automatic screen modes | in progress |
 | 4 | Presence sensor (ESP32), remote access, portrait mode | ideas |
 
 ## Architecture
@@ -69,6 +69,15 @@ It shows today's event lists (for example the swimming checklist) from the
 moment the day starts, not only when they appear on the display. Ticking an
 item updates every screen and phone at once; ticks are cleared at midnight.
 Routines (schedule lists) are shown on the display only and cannot be ticked.
+
+`/app/photos` uploads photos from the phone (JPEG or PNG). The server keeps
+the original, a copy that fits the screen (EXIF orientation applied) and a
+thumbnail. When no list is shown and no event is in progress or starts within
+`display.upcoming_window`, the display shows the photos one after another
+(`display.photo_interval`) with the time, the temperature and the next event
+at the bottom; a tap brings the agenda back for two minutes. Photos can be
+hidden from the slideshow or deleted. The nightly backup copies the originals
+once to `<share>/photos`.
 
 `/status` shows the health of the device and of every source (calendars,
 weather, templates) and the latest warnings and errors, so most problems can

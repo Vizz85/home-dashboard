@@ -82,6 +82,7 @@ type Handler struct {
 	Lists      ListsReader
 	Ticks      TickStore
 	Dates      DateLists
+	Photos     PhotoManager
 	Agenda     AgendaStatus
 	Weather    WeatherStatus
 	Logs       LogReader
@@ -123,6 +124,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /app/templates", private(h.templates))
 	mux.Handle("POST /app/date-lists", private(h.createDateList))
 	mux.Handle("POST /app/date-lists/{id}/delete", private(h.deleteDateList))
+	if h.Photos != nil {
+		h.registerPhotos(mux, private)
+	}
 }
 
 type navData struct {
