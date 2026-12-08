@@ -84,7 +84,7 @@ func (h *Handler) renderPhotos(w http.ResponseWriter, r *http.Request, status in
 func (h *Handler) uploadPhotos(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFrom(r.Context())
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
-	if err := r.ParseMultipartForm(8 << 20); err != nil {
+	if err := r.ParseMultipartForm(8 << 20); err != nil { //nolint:gosec // G120: the body is capped by MaxBytesReader above
 		h.photoError(w, r, http.StatusRequestEntityTooLarge, h.Translator.T("photos_too_large"))
 		return
 	}
@@ -171,7 +171,7 @@ func (h *Handler) photoAction(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, h.Translator.T("error_generic"), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/app/photos#p-"+id, http.StatusSeeOther)
+	http.Redirect(w, r, "/app/photos#p-"+id, http.StatusSeeOther) //nolint:gosec // G710: a fragment on our own path; id matched an existing photo
 }
 
 func (h *Handler) photoThumb(w http.ResponseWriter, r *http.Request) {
@@ -181,5 +181,5 @@ func (h *Handler) photoThumb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-	http.ServeFile(w, r, path)
+	http.ServeFile(w, r, path) //nolint:gosec // G703: Path only accepts ids of existing photos (16 hex digits)
 }
