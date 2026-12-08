@@ -26,6 +26,14 @@ agenda_days     = 2              # today and tomorrow
 agenda_days = 1
 text_size   = 1.15               # multiplier for every size on the page
 
+# People who can sign in to the web app (/app) to tick event lists. Each
+# one has a personal PIN in the secrets file under the same key.
+[users.parent-a]
+name = "Mamma"
+
+[users.parent-b]
+name = "Papà"
+
 # The key is the id used in list templates (paused_by, calendar) and in the
 # secrets file. Labels are shown on screen, so they are Italian.
 [calendars.parent-a]

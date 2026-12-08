@@ -4,7 +4,7 @@
   "use strict";
 
   const version = document.body.dataset.version;
-  const base = document.body.dataset.base || "/display"; // e.g. /display/ingresso
+  const base = document.body.dataset.base || "/display"; // e.g. /display/hallway
   const clock = document.getElementById("clock");
   // Use the configured timezone, not the browser's, so the clock always
   // matches the server-rendered agenda.

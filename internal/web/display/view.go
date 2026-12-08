@@ -7,6 +7,7 @@ import (
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 )
@@ -53,13 +54,16 @@ type ListView struct {
 	Name     string
 	Icon     string // emoji
 	Subtitle string
+	Progress string // "2 di 5", only for lists that can be ticked
+	Complete bool   // every item ticked
 	Items    []ListItemView
 }
 
 // ListItemView is one line of a list.
 type ListItemView struct {
-	Text string
-	Icon string // emoji, may be empty
+	Text   string
+	Icon   string // emoji, may be empty
+	Ticked bool
 }
 
 // AgendaDayView is one day block.
@@ -222,17 +226,32 @@ func degrees(c float64) string {
 	return fmt.Sprintf("%.0f°", r)
 }
 
-func (v views) lists(active []lists.List) []ListView {
+// lists builds the active lists; ticked returns the ticks of a list key
+// (nil when the list cannot be ticked).
+func (v views) lists(active []lists.List, ticked func(key string) map[string]ticks.Tick) []ListView {
 	var out []ListView
 	for _, l := range active {
+		var done map[string]ticks.Tick
+		if ticked != nil {
+			done = ticked(l.Key)
+		}
 		lv := ListView{Name: l.Name, Icon: lists.Icon(l.Icon)}
 		if l.Event != nil {
 			lv.Subtitle = v.tr.T("list_event", l.Event.Title, i18n.Clock(l.Event.Start.In(v.loc)))
 		} else {
 			lv.Subtitle = v.tr.T("until", i18n.Clock(l.Until.In(v.loc)))
 		}
+		n := 0
 		for _, it := range l.Items {
-			lv.Items = append(lv.Items, ListItemView{Text: it.Text, Icon: lists.Icon(it.Icon)})
+			_, ok := done[it.Text]
+			if ok {
+				n++
+			}
+			lv.Items = append(lv.Items, ListItemView{Text: it.Text, Icon: lists.Icon(it.Icon), Ticked: ok})
+		}
+		if l.Key != "" {
+			lv.Progress = v.tr.T("list_progress", n, len(l.Items))
+			lv.Complete = n == len(l.Items)
 		}
 		out = append(out, lv)
 	}

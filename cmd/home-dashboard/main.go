@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	home-dashboard serve    [--config-dir DIR] [--secrets FILE] [--addr :8080]
+//	home-dashboard serve    [--config-dir DIR] [--secrets FILE] [--data-dir DIR] [--addr :8080]
 //	home-dashboard validate [DIR]
 //	home-dashboard version
 package main
@@ -23,6 +23,7 @@ import (
 	"github.com/Vizz85/home-dashboard/internal/app"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/platform/config"
+	"github.com/Vizz85/home-dashboard/internal/platform/logbuf"
 )
 
 // Set at build time with -ldflags "-X main.version=... -X main.commit=...".
@@ -73,13 +74,16 @@ func serve(args []string, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	opts := app.Options{Version: version}
 	fs.StringVar(&opts.ConfigDir, "config-dir", "/var/lib/home-dashboard/config", "directory with settings.toml and lists/")
-	fs.StringVar(&opts.SecretsFile, "secrets", "/etc/home-dashboard/secrets.toml", "secrets file (calendar URLs)")
+	fs.StringVar(&opts.SecretsFile, "secrets", "/etc/home-dashboard/secrets.toml", "secrets file (calendar URLs, PINs)")
+	fs.StringVar(&opts.DataDir, "data-dir", "/var/lib/home-dashboard", "directory for the service's own data (ticks, sessions)")
 	fs.StringVar(&opts.Addr, "addr", ":8080", "HTTP listen address")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 
-	slog.SetDefault(slog.New(slog.NewTextHandler(stderr, nil)))
+	// Recent warnings and errors are also kept for the status page.
+	opts.Logs = logbuf.New(50)
+	slog.SetDefault(slog.New(logbuf.NewHandler(slog.NewTextHandler(stderr, nil), opts.Logs, slog.LevelWarn)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

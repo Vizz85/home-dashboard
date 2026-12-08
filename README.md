@@ -23,14 +23,15 @@ Early development.
 ## Architecture
 
 A modular monolith in Go: one static binary, ports and adapters, server-side
-HTML with Server-Sent Events for live updates, SQLite for state.
+HTML with Server-Sent Events for live updates. Small state (ticks, sessions)
+lives in JSON files for now; SQLite comes with the photos (ADR 0009).
 
 ```text
 cmd/home-dashboard/   entry point: serve, validate, version
 internal/
   app/                wiring: creates adapters, registers widgets and conditions
   domain/             rules and ports; imports nothing from web/ or adapter/
-  adapter/            ICS calendars, Open-Meteo weather, SQLite, photo storage
+  adapter/            ICS calendars, Open-Meteo weather, JSON file store
   web/                display page, web app, JSON API, SSE
   platform/           config, clock, event bus, scheduler
 docs/adr/             architecture decision records
@@ -43,7 +44,7 @@ Family-specific data lives elsewhere:
 
 - **Configuration** (list templates, calendar names, location) in a separate
   private repository, validated in CI with `home-dashboard validate`.
-- **Secrets** (private calendar addresses, web app PIN) in
+- **Secrets** (private calendar addresses, web app PINs) in
   `/etc/home-dashboard/secrets.toml` on the device, never in a repository.
 
 ## Development
@@ -59,6 +60,19 @@ task deploy               # build and install on the Pi over SSH
 ```
 
 Without Task, the same commands are in [Taskfile.yml](Taskfile.yml).
+
+## Web app
+
+`/app` is for phones. Each person in `[users]` of `settings.toml` signs in
+with a personal PIN from the secrets file; the phone then stays signed in.
+It shows today's event lists (for example the swimming checklist) from the
+moment the day starts, not only when they appear on the display. Ticking an
+item updates every screen and phone at once; ticks are cleared at midnight.
+Routines (schedule lists) are shown on the display only and cannot be ticked.
+
+`/status` shows the health of the device and of every source (calendars,
+weather, templates) and the latest warnings and errors, so most problems can
+be checked without SSH. Add the app to the home screen to use it like an app.
 
 ## Screens
 

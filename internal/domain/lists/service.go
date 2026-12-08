@@ -93,6 +93,18 @@ func (s *Service) Reload(_ context.Context) error {
 
 // Active returns the lists that apply now.
 func (s *Service) Active() []List {
+	f, templates := s.facts()
+	return Active(templates, f)
+}
+
+// Upcoming returns the event lists for the rest of today, including those
+// not on the display yet.
+func (s *Service) Upcoming() []List {
+	f, templates := s.facts()
+	return EventLists(templates, f, agenda.StartOfDay(f.Now).AddDate(0, 0, 1))
+}
+
+func (s *Service) facts() (Facts, []Template) {
 	now := s.clock.Now().In(s.loc)
 	today := agenda.StartOfDay(now)
 	f := Facts{Now: now, Events: s.events.AllEvents(today, today.AddDate(0, 0, 2))}
@@ -107,7 +119,7 @@ func (s *Service) Active() []List {
 	s.mu.RLock()
 	templates := s.templates
 	s.mu.RUnlock()
-	return Active(templates, f)
+	return f, templates
 }
 
 // Templates returns the loaded templates (for the web app's read-only view).

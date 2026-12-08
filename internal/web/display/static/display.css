@@ -115,6 +115,10 @@ html, body {
 .list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.625rem; }
 .list li { font-size: 2.375rem; line-height: 1.2; display: flex; align-items: center; gap: 1.125rem; }
 .list li .emoji { width: 3.25rem; flex: none; text-align: center; font-size: 2.5rem; }
+.list .progress { font-size: 1.75rem; color: var(--muted); font-weight: 400; margin-left: 0.75rem; font-variant-numeric: tabular-nums; }
+.list li.ticked .label { color: var(--faint); text-decoration: line-through; text-decoration-thickness: 0.125rem; }
+.list.complete { box-shadow: inset 0 0 0 0.25rem var(--cal-green); }
+.list.complete .progress { color: var(--cal-green); }
 .emoji { font-family: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji", sans-serif; }
 /* With two lists, keep both visible. */
 .lists:has(.list + .list) .list li { font-size: 2rem; }

@@ -70,12 +70,12 @@
 {{if .Lists}}
   <section class="lists">
   {{range .Lists}}
-    <article class="list">
-      <h2>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Name}}</h2>
+    <article class="list{{if .Complete}} complete{{end}}">
+      <h2>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Name}}{{if .Progress}} <span class="progress">{{.Progress}}</span>{{end}}</h2>
       <p class="sub">{{.Subtitle}}</p>
       <ul>
       {{range .Items}}
-        <li><span class="emoji">{{.Icon}}</span>{{.Text}}</li>
+        <li{{if .Ticked}} class="ticked"{{end}}><span class="emoji">{{if .Ticked}}✅{{else}}{{.Icon}}{{end}}</span><span class="label">{{.Text}}</span></li>
       {{end}}
       </ul>
     </article>

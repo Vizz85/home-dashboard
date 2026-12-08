@@ -10,6 +10,7 @@ import (
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 	"github.com/Vizz85/home-dashboard/internal/platform/clock"
@@ -291,5 +292,43 @@ func TestScreenProfiles(t *testing.T) {
 		if code, _ := get(t, srv.URL+path); code != http.StatusNotFound {
 			t.Errorf("%s = %d, want 404", path, code)
 		}
+	}
+}
+
+type fakeTicks map[string]map[string]ticks.Tick
+
+func (f fakeTicks) Ticked(key string) map[string]ticks.Tick { return f[key] }
+
+func TestTicksOnTheDisplay(t *testing.T) {
+	swim := agenda.Event{ID: "e1", CalendarID: "child", Title: "Nuoto #piscina", Start: at(5, 16, 30), End: at(5, 17, 30)}
+	h := &Handler{
+		Agenda:  sample,
+		Weather: fakeWeather{},
+		Lists: fakeLists{
+			{Key: "swimming@e1", Name: "Piscina", Event: &swim, Until: swim.Start, Items: []lists.ListItem{{Text: "Costume"}, {Text: "Cuffia"}}},
+			{Name: "Prima di uscire", Until: at(5, 16, 0), Items: []lists.ListItem{{Text: "Chiavi"}}},
+		},
+		Ticks: fakeTicks{"swimming@e1": {"Cuffia": {By: "mom"}}},
+		Clock: clock.Fixed(now), Translator: i18n.Italian(), Location: berlin, AgendaDays: 2,
+	}
+	a := h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda
+	swimList, routine := a.Lists[0], a.Lists[1]
+	if swimList.Progress != "1 di 2" || swimList.Complete || swimList.Items[0].Ticked || !swimList.Items[1].Ticked {
+		t.Errorf("swim list = %+v", swimList)
+	}
+	if routine.Progress != "" || routine.Items[0].Ticked {
+		t.Errorf("routines cannot be ticked: %+v", routine)
+	}
+
+	h.Ticks = fakeTicks{"swimming@e1": {"Cuffia": {}, "Costume": {}}}
+	if l := h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda.Lists[0]; !l.Complete || l.Progress != "2 di 2" {
+		t.Errorf("complete list = %+v", l)
+	}
+
+	rec := httptest.NewRecorder()
+	h.Register(http.NewServeMux())
+	h.render(rec, "agenda", h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda)
+	if b := rec.Body.String(); !strings.Contains(b, `class="list complete"`) || !strings.Contains(b, `class="ticked"`) {
+		t.Errorf("html:\n%s", b)
 	}
 }
