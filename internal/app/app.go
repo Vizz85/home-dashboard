@@ -16,9 +16,13 @@ import (
 
 	"github.com/Vizz85/home-dashboard/internal/adapter/filestore"
 	"github.com/Vizz85/home-dashboard/internal/adapter/ics"
+	"github.com/Vizz85/home-dashboard/internal/adapter/imaging"
 	"github.com/Vizz85/home-dashboard/internal/adapter/openmeteo"
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/photos"
+	"github.com/Vizz85/home-dashboard/internal/domain/screenpower"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
@@ -91,6 +95,18 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("load ticks: %w", err)
 	}
+	datesSvc, err := datelists.NewService(filestore.File{Path: filepath.Join(opts.DataDir, "date-lists.json")}, clk, loc, publish)
+	if err != nil {
+		return fmt.Errorf("load date lists: %w", err)
+	}
+	allLists := combinedLists{templates: listsSvc, dates: datesSvc}
+	// Display copies fit the wall tablet (2560×1600) and anything smaller.
+	proc := photoProcessor{imaging.New(imaging.Size{W: 2560, H: 1600}, imaging.Size{W: 480, H: 480}, loc)}
+	photoSvc, err := photos.NewService(filepath.Join(opts.DataDir, "photos"), proc,
+		filestore.File{Path: filepath.Join(opts.DataDir, "photos.json")}, clk, loc, publish)
+	if err != nil {
+		return fmt.Errorf("load photos: %w", err)
+	}
 	authn, err := auth.New(users(settings, secrets), filestore.File{Path: filepath.Join(opts.DataDir, "sessions.json")}, clk)
 	if err != nil {
 		return fmt.Errorf("load sessions: %w", err)
@@ -104,6 +120,11 @@ func Run(ctx context.Context, opts Options) error {
 	// Picks up template changes (edits, git pulls) without a restart.
 	go scheduler.Every(ctx, "list templates", settings.Refresh.Config.Duration, listsSvc.Reload)
 	go scheduler.Every(ctx, "weather", settings.Refresh.Weather.Duration, weatherSvc.Refresh)
+	power := screenpower.New(tablets(settings, secrets), allLists, clk, loc)
+	if len(power.States()) > 0 {
+		go scheduler.Every(ctx, "screen power", time.Minute, power.Tick)
+		go scheduler.Every(ctx, "tablet info", 5*time.Minute, power.RefreshInfo)
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -111,21 +132,27 @@ func Run(ctx context.Context, opts Options) error {
 	})
 	mux.Handle("GET /events", &sse.Handler{Bus: events, Version: opts.Version})
 	(&display.Handler{
-		Agenda:     agendaSvc,
-		Weather:    weatherSvc,
-		Lists:      listsSvc,
-		Ticks:      ticksSvc,
-		Clock:      clk,
-		Translator: i18n.Italian(),
-		Location:   loc,
-		AgendaDays: settings.Display.AgendaDays,
-		Screens:    screens(settings),
-		Version:    opts.Version,
+		Agenda:         agendaSvc,
+		Weather:        weatherSvc,
+		Lists:          allLists,
+		Ticks:          ticksSvc,
+		Photos:         photoSvc,
+		UpcomingWindow: settings.Display.UpcomingWindow.Duration,
+		PhotoInterval:  settings.Display.PhotoInterval.Duration,
+		Clock:          clk,
+		Translator:     i18n.Italian(),
+		Location:       loc,
+		AgendaDays:     settings.Display.AgendaDays,
+		Screens:        screens(settings),
+		Version:        opts.Version,
 	}).Register(mux)
 	(&webapp.Handler{
 		Auth:       authn,
-		Lists:      listsSvc,
+		Lists:      allLists,
 		Ticks:      ticksSvc,
+		Dates:      datesSvc,
+		Photos:     photoSvc,
+		Screens:    power.States,
 		Agenda:     agendaSvc,
 		Weather:    weatherSvc,
 		Logs:       logs,

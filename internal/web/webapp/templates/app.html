@@ -14,6 +14,8 @@
 <header class="bar">
   <nav>
     <a href="/app"{{if eq .Page "lists"}} aria-current="page"{{end}}>{{t "nav_lists"}}</a>
+    <a href="/app/photos"{{if eq .Page "photos"}} aria-current="page"{{end}}>{{t "nav_photos"}}</a>
+    <a href="/app/templates"{{if eq .Page "templates"}} aria-current="page"{{end}}>{{t "nav_templates"}}</a>
     <a href="/status"{{if eq .Page "status"}} aria-current="page"{{end}}>{{t "nav_status"}}</a>
   </nav>
   <form method="post" action="/app/logout" class="who">
@@ -62,6 +64,35 @@
   <p class="hint">{{t "lists_hint"}}</p>
   <div id="lists">{{template "lists" .Lists}}</div>
   <p class="offline" id="offline" hidden>{{t "offline"}}</p>
+
+  <h2 id="dated">{{t "dated_title"}}</h2>
+  {{if not .Dated}}<p class="empty">{{t "dated_empty"}}</p>{{end}}
+  {{range .Dated}}
+  <div class="dated">
+    <div>
+      <strong>{{.Name}}</strong>
+      <span class="sub">{{.When}}</span>
+      <span class="items">{{.Items}}</span>
+      {{if .By}}<small>{{t "dated_by" .By}}</small>{{end}}
+    </div>
+    <form method="post" action="/app/date-lists/{{.ID}}/delete"><button type="submit" class="link">{{t "dated_delete"}}</button></form>
+  </div>
+  {{end}}
+  <details class="new"{{if .Error}} open{{end}}>
+    <summary>{{t "dated_new"}}</summary>
+    <form method="post" action="/app/date-lists" class="form">
+      {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+      <label>{{t "dated_name"}}<input name="name" value="{{.Form.Name}}" maxlength="60" required></label>
+      <label>{{t "dated_date"}}<input type="date" name="date" value="{{.Form.Date}}" min="{{.Today}}" required></label>
+      <div class="pair">
+        <label>{{t "dated_from"}}<input type="time" name="from" value="{{.Form.From}}"></label>
+        <label>{{t "dated_to"}}<input type="time" name="to" value="{{.Form.To}}"></label>
+      </div>
+      <p class="hint">{{t "dated_times_hint"}}</p>
+      <label>{{t "dated_items"}}<textarea name="items" rows="5" required placeholder="{{t "dated_items_placeholder"}}">{{.Form.Items}}</textarea></label>
+      <button type="submit" class="primary">{{t "dated_create"}}</button>
+    </form>
+  </details>
 </main>
 <script src="/app/static/app.js?v={{.Version}}"></script>
 </body>
@@ -118,5 +149,104 @@
   </ol>
   {{else}}<p class="empty">{{t "status_no_logs"}}</p>{{end}}
 </main>
+</body>
+</html>{{end}}
+
+{{define "templates"}}{{template "head" (t "templates_title")}}
+<link rel="stylesheet" href="/app/static/app.css?v={{.Version}}">
+</head>
+<body>
+{{template "nav" (navData "templates" .User.Name)}}
+<main>
+  <h1>{{t "templates_title"}}</h1>
+  <p class="hint">{{t "templates_hint"}}</p>
+  <nav class="days">
+  {{range .Days}}<a href="?day={{.Value}}"{{if .Selected}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+  </nav>
+  <h2>{{.DayTitle}}</h2>
+  {{if not .Lists}}<p class="empty">{{t "templates_day_empty"}}</p>{{end}}
+  {{range .Lists}}
+  <section class="list preview">
+    <header><h2>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Name}}</h2></header>
+    <p class="sub">{{.When}}</p>
+    <ul class="plain">{{range .Items}}<li>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Text}}</li>{{end}}</ul>
+  </section>
+  {{end}}
+  {{if .WeatherUnknown}}<p class="hint">{{t "templates_weather_unknown"}}</p>{{end}}
+  <h2>{{t "templates_all"}}</h2>
+  <dl class="rows">
+  {{range .Templates}}<div><dt>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Name}}<small>{{.File}}</small></dt><dd>{{.Trigger}}</dd></div>{{end}}
+  </dl>
+  <p class="hint">{{t "templates_edit_hint"}}</p>
+</main>
+</body>
+</html>{{end}}
+
+{{define "photos"}}{{template "head" (t "photos_title")}}
+<link rel="stylesheet" href="/app/static/app.css?v={{.Version}}">
+</head>
+<body data-version="{{.Version}}">
+{{template "nav" (navData "photos" .User.Name)}}
+<main>
+  <h1>{{t "photos_title"}}</h1>
+  <p class="hint">{{t "photos_hint"}}</p>
+  <form method="post" action="/app/photos" enctype="multipart/form-data" class="form upload" id="upload">
+    <label class="pick">{{t "photos_pick"}}<input type="file" name="photos" accept="image/jpeg,image/png" multiple required></label>
+    <button type="submit" class="primary">{{t "photos_upload"}}</button>
+    <p class="hint" id="progress" hidden></p>
+    {{if .Message}}<p class="ok" role="status">{{.Message}}</p>{{end}}
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+  </form>
+  <p class="hint">{{t "photos_count" .Count .Visible}}</p>
+  {{if not .Photos}}<p class="empty">{{t "photos_empty"}}</p>{{end}}
+  <ul class="grid">
+  {{range .Photos}}
+    <li id="p-{{.ID}}"{{if .Hidden}} class="hidden"{{end}}>
+      <img src="/app/photos/{{.ID}}/thumb.jpg" alt="" loading="lazy">
+      <small>{{.Info}}{{if .Hidden}} · {{t "photos_hidden"}}{{end}}</small>
+      <div class="actions">
+        {{if .Hidden}}
+        <form method="post" action="/app/photos/{{.ID}}/show"><button type="submit" class="link">{{t "photos_show"}}</button></form>
+        {{else}}
+        <form method="post" action="/app/photos/{{.ID}}/hide"><button type="submit" class="link">{{t "photos_hide"}}</button></form>
+        {{end}}
+        <form method="post" action="/app/photos/{{.ID}}/delete" data-confirm="{{t "photos_delete_confirm"}}"><button type="submit" class="link danger">{{t "photos_delete"}}</button></form>
+      </div>
+    </li>
+  {{end}}
+  </ul>
+</main>
+<script>
+// Uploads the photos one at a time, so each request stays small and the
+// progress is visible. Without JavaScript the form uploads them together.
+(() => {
+  const form = document.getElementById("upload");
+  const progress = document.getElementById("progress");
+  const label = {{t "photos_uploading"}};
+  form.addEventListener("submit", async (ev) => {
+    const files = form.photos.files;
+    if (!files.length) return;
+    ev.preventDefault();
+    form.querySelector("button").disabled = true;
+    progress.hidden = false;
+    const failed = [];
+    for (let i = 0; i < files.length; i++) {
+      progress.textContent = label.replace("%d", i + 1).replace("%d", files.length);
+      const body = new FormData();
+      body.append("photos", files[i]);
+      try {
+        const res = await fetch(form.action, { method: "POST", body, headers: { "X-Fragment": "photos" } });
+        if (!res.ok) failed.push(await res.text());
+      } catch (_) {
+        failed.push(files[i].name);
+      }
+    }
+    if (failed.length) alert(failed.join("\n"));
+    location.href = "/app/photos?ok=" + (files.length - failed.length);
+  });
+  document.querySelectorAll("form[data-confirm]").forEach((f) =>
+    f.addEventListener("submit", (ev) => { if (!confirm(f.dataset.confirm)) ev.preventDefault(); }));
+})();
+</script>
 </body>
 </html>{{end}}

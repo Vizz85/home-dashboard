@@ -6,12 +6,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/photos"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
@@ -371,5 +373,76 @@ func TestClientErrorsAreLoggedAndLimited(t *testing.T) {
 	}
 	if n := strings.Count(logged.String(), "display page error"); n != maxClientErrors {
 		t.Errorf("logged %d errors, want %d", n, maxClientErrors)
+	}
+}
+
+type fakePhotos struct{ dir string }
+
+func (f fakePhotos) Slideshow() []photos.Photo {
+	return []photos.Photo{{ID: "0123456789abcdef", Width: 2560, Height: 1600}}
+}
+
+func (f fakePhotos) Path(id string, _ photos.Kind) (string, error) {
+	if id != "0123456789abcdef" {
+		return "", photos.ErrNotFound
+	}
+	return f.dir + "/p.jpg", nil
+}
+
+func TestPhotoMode(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/p.jpg", []byte("JPEG"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	quiet := fakeAgenda{events: []agenda.Event{
+		{CalendarID: "mom", Title: "Cena fuori", Start: at(5, 20, 0), End: at(5, 23, 0)},
+		{CalendarID: "mom", Title: "Vacanze", Start: at(4, 0, 0), End: at(8, 0, 0), AllDay: true},
+	}}
+	h := &Handler{
+		Agenda: quiet, Weather: fakeWeather{}, Photos: fakePhotos{dir}, UpcomingWindow: 3 * time.Hour,
+		Clock: clock.Fixed(now), Translator: i18n.Italian(), Location: berlin, AgendaDays: 2,
+	}
+	d := h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display")
+	if d.Agenda.Mode != "photos" {
+		t.Errorf("15:35 with dinner at 20:00: mode = %s", d.Agenda.Mode)
+	}
+	if d.PhotoBar.Next != "Oggi 20:00 · Cena fuori" {
+		t.Errorf("next = %q", d.PhotoBar.Next)
+	}
+	// An event within three hours brings the agenda back.
+	h.Clock = clock.Fixed(at(5, 17, 30))
+	if m := h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda.Mode; m != "dashboard" {
+		t.Errorf("17:30 = %s", m)
+	}
+	// So does a list, and so does having no photos.
+	h.Clock = clock.Fixed(now)
+	h.Lists = fakeLists{{Name: "x", Until: at(5, 16, 0), Items: []lists.ListItem{{Text: "y"}}}}
+	if m := h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda.Mode; m != "dashboard" {
+		t.Errorf("with a list = %s", m)
+	}
+	h.Lists, h.Photos = nil, nil
+	if m := h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda.Mode; m != "dashboard" {
+		t.Errorf("without photos = %s", m)
+	}
+
+	h.Photos = fakePhotos{dir}
+	mux := http.NewServeMux()
+	h.Register(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/display/photos.json", nil))
+	if !strings.Contains(rec.Body.String(), `"/display/photos/0123456789abcdef.jpg"`) {
+		t.Errorf("photos.json = %s", rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/display/photos/0123456789abcdef.jpg", nil))
+	if rec.Code != 200 || rec.Body.String() != "JPEG" || !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("photo = %d %q", rec.Code, rec.Body.String())
+	}
+	for _, bad := range []string{"/display/photos/nope.jpg", "/display/photos/0123456789abcdef.png"} {
+		rec = httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", bad, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("%s = %d", bad, rec.Code)
+		}
 	}
 }

@@ -1,8 +1,11 @@
 package webapp
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,7 +14,10 @@ import (
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/photos"
+	"github.com/Vizz85/home-dashboard/internal/domain/screenpower"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
@@ -49,7 +55,19 @@ func (fakeLists) Upcoming() []lists.List {
 	}}
 }
 
-func (fakeLists) Templates() []lists.Template { return make([]lists.Template, 3) }
+func (fakeLists) Templates() []lists.Template {
+	ts, failed := lists.LoadDir("../../../examples/config/lists")
+	if len(failed) > 0 {
+		panic(failed)
+	}
+	return ts
+}
+
+func (f fakeLists) Preview(day time.Time) []lists.List {
+	ts := f.Templates()
+	swim := agenda.Event{ID: "p1", CalendarID: "child", Title: "Nuoto #piscina", Start: day.Add(16*time.Hour + 30*time.Minute)}
+	return lists.Preview(ts, lists.Facts{Now: day.Add(12 * time.Hour), Events: []agenda.Event{swim}})
+}
 
 type fakeAgenda struct{}
 
@@ -84,8 +102,16 @@ func setup(t *testing.T) (http.Handler, *ticks.Service, *logbuf.Buffer) {
 	logs := logbuf.New(10)
 	temp := 52.0
 	bits := uint64(0x50000)
+	dates, err := datelists.NewService(&memStore{}, clk, berlin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ph, err := photos.NewService(t.TempDir(), stubProc{}, &memStore{}, clk, berlin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := &Handler{
-		Auth: a, Lists: fakeLists{}, Ticks: tk, Agenda: fakeAgenda{}, Weather: fakeWeather{}, Logs: logs,
+		Auth: a, Lists: fakeLists{}, Ticks: tk, Dates: dates, Photos: ph, Agenda: fakeAgenda{}, Weather: fakeWeather{}, Logs: logs,
 		System: func() sysinfo.Info {
 			return sysinfo.Info{TemperatureC: &temp, Throttled: &bits, MemTotalMB: 905, MemAvailMB: 610}
 		},
@@ -228,7 +254,7 @@ func TestStatus(t *testing.T) {
 		"Calendario Mamma", "aggiornato alle 13:00 · 12 eventi",
 		"mai caricato: 404 Not Found",
 		"Meteo", "aggiornato alle 12:45",
-		"3 caricati",
+		"5 caricati",
 		"Backup", "aggiornato alle 03:31 · 3,0 MB",
 		"calendar refresh failed", "calendar=waste",
 	} {
@@ -273,5 +299,160 @@ func TestBackupRow(t *testing.T) {
 	}
 	if r := h.backupRow(now); !r.Bad {
 		t.Errorf("two nights without a backup not flagged: %+v", r)
+	}
+}
+
+func TestTemplatePreview(t *testing.T) {
+	h, _, _ := setup(t)
+	token := signIn(t, h)
+	// Wednesday 9 December.
+	rec := do(h, "GET", "/app/templates?day=2026-12-09", nil, token, nil)
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Mercoledì 9 dicembre", "Prima di scuola", "07:00–07:45", "Lavati la faccia e i denti",
+		"Nuoto #piscina alle 16:30 · compare dalle 13:30",
+		"lun–ven, 07:00–07:45 · sospesa con: holidays", "eventi con «#piscina», 3h prima",
+		"il 23.12.2026, 06:00–10:00", "lists/swimming.toml",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("preview misses %q", want)
+		}
+	}
+	// A bad date falls back to today.
+	if rec := do(h, "GET", "/app/templates?day=nonsense", nil, token, nil); !strings.Contains(rec.Body.String(), "Martedì 8 dicembre") {
+		t.Error("bad day not ignored")
+	}
+}
+
+func TestDateLists(t *testing.T) {
+	h, _, _ := setup(t)
+	token := signIn(t, h)
+	same := map[string]string{"Sec-Fetch-Site": "same-origin"}
+
+	rec := do(h, "POST", "/app/date-lists", url.Values{"name": {"Spesa"}, "date": {"2026-12-08"}, "items": {"Latte\nPane"}}, token, same)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body.String())
+	}
+	body := do(h, "GET", "/app", nil, token, nil).Body.String()
+	for _, want := range []string{"Liste con data", "Spesa", "Martedì 8 dicembre", "Latte, Pane", "creata da Mamma"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("home misses %q", want)
+		}
+	}
+
+	// Invalid input keeps what was typed and explains.
+	rec = do(h, "POST", "/app/date-lists", url.Values{"name": {"Gita"}, "date": {"2026-12-01"}, "items": {"Panino"}}, token, same)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Controlla i campi") || !strings.Contains(rec.Body.String(), "Panino") {
+		t.Errorf("invalid = %d", rec.Code)
+	}
+
+	id := strings.Split(strings.Split(body, `/app/date-lists/`)[1], `/delete`)[0]
+	rec = do(h, "POST", "/app/date-lists/"+id+"/delete", nil, token, same)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("delete = %d", rec.Code)
+	}
+	if strings.Contains(do(h, "GET", "/app", nil, token, nil).Body.String(), "Latte, Pane") {
+		t.Error("still listed after delete")
+	}
+}
+
+type stubProc struct{}
+
+func (stubProc) Process(data []byte) (photos.Processed, error) {
+	if !bytes.HasPrefix(data, []byte("JPEG")) {
+		return photos.Processed{}, errors.New("not an image")
+	}
+	return photos.Processed{Display: data, Thumb: []byte("thumb"), Width: 10, Height: 10, Format: "jpeg"}, nil
+}
+
+func upload(t *testing.T, h http.Handler, token string, fragment bool, files map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for name, content := range files {
+		fw, err := mw.CreateFormFile("photos", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fw.Write([]byte(content))
+	}
+	_ = mw.Close()
+	req := httptest.NewRequest("POST", "/app/photos", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	if fragment {
+		req.Header.Set("X-Fragment", "photos")
+	}
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestPhotos(t *testing.T) {
+	h, _, _ := setup(t)
+	token := signIn(t, h)
+
+	rec := upload(t, h, token, false, map[string]string{"a.jpg": "JPEG a", "b.jpg": "JPEG b"})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/app/photos?ok=2" {
+		t.Fatalf("upload = %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if rec := upload(t, h, token, true, map[string]string{"c.jpg": "JPEG c"}); rec.Code != http.StatusNoContent {
+		t.Errorf("script upload = %d", rec.Code)
+	}
+	rec = upload(t, h, token, false, map[string]string{"notes.txt": "hello"})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "notes.txt") {
+		t.Errorf("bad file = %d", rec.Code)
+	}
+
+	body := do(h, "GET", "/app/photos?ok=2", nil, token, nil).Body.String()
+	if !strings.Contains(body, h2t("photos_uploaded", "2")) || !strings.Contains(body, "3 foto, 3 nel carosello") || !strings.Contains(body, "Martedì 8 dicembre 2026 · Mamma") {
+		t.Errorf("photos page:\n%s", body)
+	}
+	id := strings.Split(strings.Split(body, `/app/photos/`)[1], `/`)[0]
+
+	rec = do(h, "GET", "/app/photos/"+id+"/thumb.jpg", nil, token, nil)
+	if rec.Code != 200 || rec.Body.String() != "thumb" {
+		t.Errorf("thumb = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := do(h, "GET", "/app/photos/"+id+"/thumb.jpg", nil, "", nil); rec.Code != http.StatusSeeOther {
+		t.Errorf("thumb without sign-in = %d", rec.Code)
+	}
+
+	same := map[string]string{"Sec-Fetch-Site": "same-origin"}
+	if rec := do(h, "POST", "/app/photos/"+id+"/hide", nil, token, same); rec.Code != http.StatusSeeOther {
+		t.Errorf("hide = %d", rec.Code)
+	}
+	if !strings.Contains(do(h, "GET", "/app/photos", nil, token, nil).Body.String(), "3 foto, 2 nel carosello") {
+		t.Error("hidden photo still counted")
+	}
+	if rec := do(h, "POST", "/app/photos/"+id+"/delete", nil, token, same); rec.Code != http.StatusSeeOther {
+		t.Errorf("delete = %d", rec.Code)
+	}
+	if rec := do(h, "POST", "/app/photos/"+id+"/delete", nil, token, same); rec.Code != http.StatusNotFound {
+		t.Errorf("second delete = %d", rec.Code)
+	}
+	if rec := do(h, "POST", "/app/photos/"+id+"/explode", nil, token, same); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown action = %d", rec.Code)
+	}
+}
+
+// h2t returns an Italian text, so tests do not spell Italian words that
+// the spell checker takes for English typos.
+func h2t(key string, args ...any) string { return i18n.Italian().T(key, args...) }
+
+func TestTabletRow(t *testing.T) {
+	h := &Handler{Translator: i18n.Italian(), Location: berlin}
+	b, on, plugged := 92, true, true
+	r := h.tabletRow(screenpower.State{
+		ScreenID: "hallway", LastCommand: "screenOn", LastAt: now.Add(-time.Hour),
+		Info: screenpower.Info{Battery: &b, ScreenOn: &on, Plugged: &plugged}, InfoAt: now,
+	}, now)
+	if r.Label != "Tablet hallway" || r.Value != "schermo acceso · batteria 92% · acceso dal server alle 12:05" || !r.Bad {
+		t.Errorf("row = %+v", r)
+	}
+	r = h.tabletRow(screenpower.State{ScreenID: "hallway", LastError: `fully 192.168.178.60:2323: dial tcp: connection refused`}, now)
+	if !r.Bad || !strings.Contains(r.Value, "connection refused") {
+		t.Errorf("error row = %+v", r)
 	}
 }
