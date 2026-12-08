@@ -1,6 +1,6 @@
 # Home Dashboard
 
-A family wall display for a Raspberry Pi and an HDMI monitor: calendar
+A family wall display served from a Raspberry Pi to a tablet: calendar
 agenda, weather, checklists before leaving home, daily routines and a photo
 slideshow. Family members tick items and upload photos from their phones
 through a small web app.
@@ -55,6 +55,7 @@ task test                 # run the tests
 task run                  # serve with examples/config on http://localhost:8080
 task validate-examples    # validate the example configuration
 task build-pi             # build bin/home-dashboard-linux-arm64 for the Pi
+task deploy               # build and install on the Pi over SSH
 ```
 
 Without Task, the same commands are in [Taskfile.yml](Taskfile.yml).
@@ -65,14 +66,18 @@ Every screen is a browser pointed at the Pi. `/display` uses the defaults;
 profiles in `[screens.<id>]` of `settings.toml` are served at
 `/display/<id>` with their own number of agenda days and text size. The page
 scales to the screen and switches to a stacked layout in portrait, so the same
-server can drive the HDMI monitor and, for example, a tablet over Wi-Fi.
+server can drive several screens, for example a tablet in the hallway and a
+second one in the kitchen.
 All screens update together.
 
 ## Target hardware
 
-- Raspberry Pi 4 Model B (3 GB), Raspberry Pi OS Lite 64-bit
-- Full HD HDMI monitor, Chromium in kiosk mode
-- Optional: further screens (e.g. an Android tablet with a kiosk browser) over Wi-Fi
+- Raspberry Pi 4 Model B (1 GB is enough), Raspberry Pi OS Lite 64-bit, headless,
+  on a network cable
+- Screens: an Android tablet with a kiosk browser (e.g. Fully Kiosk Browser)
+  over Wi-Fi, or any other browser
+
+Setup and updates: [docs/raspberry-pi.md](docs/raspberry-pi.md).
 - Nightly backup to an SMB share on the home router
 
 ## License

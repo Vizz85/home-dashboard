@@ -1,0 +1,13 @@
+[Unit]
+Description=Home Dashboard: pull the configuration repository
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=home-dashboard
+Group=home-dashboard
+Environment="GIT_SSH_COMMAND=ssh -i /var/lib/home-dashboard/.ssh/config_deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+ExecStart=/usr/bin/git -C /var/lib/home-dashboard/config pull --ff-only --quiet
+# List templates are reloaded by the running service; settings.toml
+# changes need: sudo systemctl restart home-dashboard
