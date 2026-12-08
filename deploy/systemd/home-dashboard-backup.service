@@ -1,0 +1,10 @@
+[Unit]
+Description=Home Dashboard: back up the data directory to the network share
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/home-dashboard/backup.sh
+Nice=10
+IOSchedulingClass=idle

@@ -133,6 +133,7 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 	ws := h.Weather.Status()
 	d.Sources = append(d.Sources, h.sourceRow(tr("status_weather"), ws.LastSuccess, ws.LastError, now, ""))
 	d.Sources = append(d.Sources, statusRow{Label: tr("status_templates"), Value: tr("status_loaded", len(h.Lists.Templates()))})
+	d.Sources = append(d.Sources, h.backupRow(now))
 
 	for _, e := range h.Logs.Recent() {
 		d.Logs = append(d.Logs, logRow{
@@ -144,6 +145,33 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	h.render(w, http.StatusOK, "status", d)
+}
+
+// backupStale is how old the last good backup may be before it is flagged:
+// one night missed is fine, two are not.
+const backupStale = 36 * time.Hour
+
+func (h *Handler) backupRow(now time.Time) statusRow {
+	tr := h.Translator.T
+	var b BackupStatus
+	ok := false
+	if h.Backup != nil {
+		b, ok = h.Backup()
+	}
+	if !ok {
+		return statusRow{Label: tr("status_backup"), Value: tr("status_backup_off")}
+	}
+	last, _ := time.Parse(time.RFC3339, b.LastSuccess)
+	row := h.sourceRow(tr("status_backup"), last, b.Error, now, "")
+	if !last.IsZero() {
+		if b.Error == "" && b.File != "" {
+			row.Value += " · " + tr("status_megabytes", strings.Replace(fmt.Sprintf("%.1f", float64(b.Bytes)/(1<<20)), ".", ",", 1))
+		}
+		if now.Sub(last) > backupStale {
+			row.Bad = true
+		}
+	}
+	return row
 }
 
 func (h *Handler) sourceRow(label string, ok time.Time, lastErr string, now time.Time, extra string) statusRow {

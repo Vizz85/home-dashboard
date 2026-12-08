@@ -57,6 +57,15 @@ type LogReader interface {
 	Recent() []logbuf.Entry
 }
 
+// BackupStatus is what deploy/backup.sh writes after each run.
+type BackupStatus struct {
+	LastAttempt string `json:"last_attempt"` // RFC 3339, UTC
+	LastSuccess string `json:"last_success"`
+	Error       string `json:"error"`
+	File        string `json:"file"`
+	Bytes       int64  `json:"bytes"`
+}
+
 // Handler serves /app and /status.
 type Handler struct {
 	Auth       *auth.Auth
@@ -66,6 +75,7 @@ type Handler struct {
 	Weather    WeatherStatus
 	Logs       LogReader
 	System     func() sysinfo.Info
+	Backup     func() (BackupStatus, bool) // false: backup not set up
 	Clock      clock.Clock
 	Translator *i18n.Translator
 	Location   *time.Location

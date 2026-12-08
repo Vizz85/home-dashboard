@@ -53,6 +53,25 @@
   events.addEventListener("lists", () => load("agenda"));
   events.onerror = () => { reconnecting = true; };
 
+  // Report JavaScript errors to the server: they appear in the journal and
+  // on the status page, so the tablet does not need a USB cable to debug.
+  const reported = new Set();
+  function report(message, source, line) {
+    const key = message + "|" + source + "|" + line;
+    if (reported.has(key) || reported.size > 20) return;
+    reported.add(key);
+    try {
+      fetch("/display/errors", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ page: location.pathname, message: String(message), source: String(source || ""), line: line || 0 }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) { /* nothing more we can do */ }
+  }
+  window.addEventListener("error", (ev) => report(ev.message, ev.filename, ev.lineno));
+  window.addEventListener("unhandledrejection", (ev) => report("unhandled rejection: " + (ev.reason && ev.reason.message || ev.reason), "", 0));
+
   tick();
   setInterval(tick, 1000);
   // "In corso", "tra 25 min" and the lists depend on the time, not only on changes.

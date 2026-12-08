@@ -91,7 +91,8 @@ All screens update together.
 - Screens: an Android tablet with a kiosk browser (e.g. Fully Kiosk Browser)
   over Wi-Fi, or any other browser
 
-Setup and updates: [docs/raspberry-pi.md](docs/raspberry-pi.md).
+Setup and updates: [docs/raspberry-pi.md](docs/raspberry-pi.md) for the Pi,
+[docs/tablet.md](docs/tablet.md) for the wall tablet.
 - Nightly backup to an SMB share on the home router
 
 ## License

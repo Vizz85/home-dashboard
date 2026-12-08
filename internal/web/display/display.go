@@ -4,10 +4,13 @@ package display
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
@@ -61,7 +64,15 @@ type Handler struct {
 	Version    string
 
 	tmpl *template.Template
+
+	errMu     sync.Mutex
+	errWindow time.Time // start of the current minute for the error limit
+	errCount  int
 }
+
+// maxClientErrors is how many browser errors per minute are logged; a page
+// stuck in a loop must not flood the journal.
+const maxClientErrors = 10
 
 // Screen is the profile of one physical screen. Zero values mean defaults.
 type Screen struct {
@@ -78,6 +89,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /display/fragments/{name}", h.fragment)
 	mux.HandleFunc("GET /display/{screen}", h.page)
 	mux.HandleFunc("GET /display/{screen}/fragments/{name}", h.fragment)
+	mux.HandleFunc("POST /display/errors", h.clientError)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/display", http.StatusFound)
 	})
@@ -170,6 +182,45 @@ func (h *Handler) fragment(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// clientError logs a JavaScript error reported by a display page, so that
+// problems on the tablet show up in the journal and on the status page.
+func (h *Handler) clientError(w http.ResponseWriter, r *http.Request) {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		http.Error(w, "cross-origin request refused", http.StatusForbidden)
+		return
+	}
+	var e struct {
+		Page    string `json:"page"`
+		Message string `json:"message"`
+		Source  string `json:"source"`
+		Line    int    `json:"line"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4096)).Decode(&e); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	now := h.Clock.Now()
+	h.errMu.Lock()
+	if now.Sub(h.errWindow) >= time.Minute {
+		h.errWindow, h.errCount = now, 0
+	}
+	h.errCount++
+	allowed := h.errCount <= maxClientErrors
+	h.errMu.Unlock()
+	if allowed {
+		slog.Warn("display page error", "page", clip(e.Page, 100), "message", clip(e.Message, 300),
+			"source", clip(e.Source, 200), "line", e.Line, "client", r.RemoteAddr)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func clip(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n]) + "…"
+	}
+	return s
 }
 
 func (h *Handler) render(w http.ResponseWriter, name string, data any) {

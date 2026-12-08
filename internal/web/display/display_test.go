@@ -1,7 +1,9 @@
 package display
 
 import (
+	"bytes"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -330,5 +332,44 @@ func TestTicksOnTheDisplay(t *testing.T) {
 	h.render(rec, "agenda", h.data(Screen{AgendaDays: 2, TextSize: 1}, "/display").Agenda)
 	if b := rec.Body.String(); !strings.Contains(b, `class="list complete"`) || !strings.Contains(b, `class="ticked"`) {
 		t.Errorf("html:\n%s", b)
+	}
+}
+
+func TestClientErrorsAreLoggedAndLimited(t *testing.T) {
+	var logged bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	defer slog.SetDefault(old)
+
+	h := &Handler{Agenda: sample, Weather: fakeWeather{}, Clock: clock.Fixed(now), Translator: i18n.Italian(), Location: berlin, AgendaDays: 2}
+	mux := http.NewServeMux()
+	h.Register(mux)
+	post := func(body, site string) int {
+		req := httptest.NewRequest("POST", "/display/errors", strings.NewReader(body))
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	if code := post(`{"page":"/display/hallway","message":"TypeError: x is null","source":"display.js","line":42}`, "same-origin"); code != http.StatusNoContent {
+		t.Fatalf("code = %d", code)
+	}
+	if !strings.Contains(logged.String(), `message="TypeError: x is null"`) || !strings.Contains(logged.String(), "line=42") {
+		t.Errorf("log = %s", logged.String())
+	}
+	if code := post(`{}`, "cross-site"); code != http.StatusForbidden {
+		t.Errorf("cross-site = %d", code)
+	}
+	if code := post(`not json`, ""); code != http.StatusBadRequest {
+		t.Errorf("bad json = %d", code)
+	}
+	for i := 0; i < 20; i++ {
+		post(`{"message":"loop"}`, "")
+	}
+	if n := strings.Count(logged.String(), "display page error"); n != maxClientErrors {
+		t.Errorf("logged %d errors, want %d", n, maxClientErrors)
 	}
 }
