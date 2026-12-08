@@ -48,3 +48,11 @@ tasks:
       GOARCH: arm64
     cmds:
       - go build -trimpath -ldflags "{{.LDFLAGS}}" -o bin/home-dashboard-linux-arm64 ./cmd/home-dashboard
+
+  deploy:
+    desc: Build for the Pi and install it there over SSH (PI_HOST=home-dashboard)
+    deps: [build-pi]
+    vars:
+      PI_HOST: '{{.PI_HOST | default "home-dashboard"}}'
+    cmds:
+      - bash deploy/deploy.sh {{.PI_HOST}}

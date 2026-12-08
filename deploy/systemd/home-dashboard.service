@@ -1,0 +1,32 @@
+[Unit]
+Description=Home Dashboard
+Documentation=https://github.com/Vizz85/home-dashboard
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=home-dashboard
+Group=home-dashboard
+ExecStart=/usr/local/bin/home-dashboard serve \
+  --config-dir /var/lib/home-dashboard/config \
+  --secrets /etc/home-dashboard/secrets.toml \
+  --addr :8080
+Restart=on-failure
+RestartSec=5s
+
+# Hardening: the service only writes its own state directory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/var/lib/home-dashboard
+
+[Install]
+WantedBy=multi-user.target
