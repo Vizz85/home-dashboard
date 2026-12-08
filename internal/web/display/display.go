@@ -12,6 +12,7 @@ import (
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 	"github.com/Vizz85/home-dashboard/internal/platform/clock"
@@ -41,11 +42,17 @@ type ListsReader interface {
 	Active() []lists.List
 }
 
+// TickReader is what the display needs from the ticks service.
+type TickReader interface {
+	Ticked(list string) map[string]ticks.Tick
+}
+
 // Handler renders the display.
 type Handler struct {
 	Agenda     AgendaReader
 	Weather    WeatherReader
 	Lists      ListsReader // optional
+	Ticks      TickReader  // optional
 	Clock      clock.Clock
 	Translator *i18n.Translator
 	Location   *time.Location
@@ -115,7 +122,7 @@ func (h *Handler) data(sc Screen, base string) PageData {
 	a := v.agenda(h.Agenda)
 	if h.Lists != nil {
 		if active := h.Lists.Active(); len(active) > 0 {
-			a.Lists = v.lists(active)
+			a.Lists = v.lists(active, h.ticked)
 			a.Days = a.Days[:1] // lists take the place of tomorrow
 		}
 	}
@@ -128,6 +135,13 @@ func (h *Handler) data(sc Screen, base string) PageData {
 		Weather:  v.weather(f, ok, h.Weather.Status()),
 		Agenda:   a,
 	}
+}
+
+func (h *Handler) ticked(key string) map[string]ticks.Tick {
+	if h.Ticks == nil || key == "" {
+		return nil
+	}
+	return h.Ticks.Ticked(key)
 }
 
 func (h *Handler) page(w http.ResponseWriter, r *http.Request) {

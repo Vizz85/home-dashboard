@@ -28,7 +28,7 @@ tasks:
   run:
     desc: Run the server locally with the example configuration
     cmds:
-      - go run ./cmd/home-dashboard serve --config-dir examples/config --secrets examples/secrets.example.toml --addr :8080
+      - go run ./cmd/home-dashboard serve --config-dir examples/config --secrets examples/secrets.example.toml --data-dir data --addr :8080
 
   validate-examples:
     desc: Validate the example configuration

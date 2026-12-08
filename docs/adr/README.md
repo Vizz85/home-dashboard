@@ -14,5 +14,6 @@ record that supersedes the old one.
 | [0006](0006-single-list-model.md) | One list model for checklists and routines | Accepted |
 | [0007](0007-compile-time-extensions.md) | Extensions registered at compile time | Accepted |
 | [0008](0008-separate-config-repository.md) | Templates and settings in a separate private repository | Accepted |
+| [0009](0009-small-state-in-json-files.md) | Small state in JSON files until photos need a database | Accepted |
 
 New records: copy [template.md](template.md), take the next number.

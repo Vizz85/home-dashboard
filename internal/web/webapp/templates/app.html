@@ -1,0 +1,122 @@
+{{define "head"}}<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1014">
+<title>{{.}}</title>
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="icon" href="/app/static/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/app/static/icon.svg">
+{{end}}
+
+{{define "nav"}}
+<header class="bar">
+  <nav>
+    <a href="/app"{{if eq .Page "lists"}} aria-current="page"{{end}}>{{t "nav_lists"}}</a>
+    <a href="/status"{{if eq .Page "status"}} aria-current="page"{{end}}>{{t "nav_status"}}</a>
+  </nav>
+  <form method="post" action="/app/logout" class="who">
+    <span>{{t "hello" .Name}}</span>
+    <button type="submit" class="link">{{t "logout"}}</button>
+  </form>
+</header>
+{{end}}
+
+{{define "login"}}{{template "head" (t "login_title")}}
+<link rel="stylesheet" href="/app/static/app.css?v={{.Version}}">
+</head>
+<body class="login">
+<main>
+  <h1>{{t "app_title"}}</h1>
+  {{if .Users}}
+  <form method="post" action="/app/login">
+    <input type="hidden" name="next" value="{{.Next}}">
+    <fieldset class="users">
+      <legend>{{t "login_who"}}</legend>
+      {{$sel := .User}}
+      {{range $i, $u := .Users}}
+      <label><input type="radio" name="user" value="{{$u.ID}}" required{{if or (eq $u.ID $sel) (and (eq $sel "") (eq $i 0))}} checked{{end}}><span>{{$u.Name}}</span></label>
+      {{end}}
+    </fieldset>
+    <label class="pin">{{t "login_pin"}}
+      <input type="password" name="pin" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" minlength="4" maxlength="8" required autofocus>
+    </label>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <button type="submit" class="primary">{{t "login_submit"}}</button>
+  </form>
+  {{else}}
+  <p class="error">{{t "login_no_users"}}</p>
+  {{end}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "home"}}{{template "head" (t "lists_title")}}
+<link rel="stylesheet" href="/app/static/app.css?v={{.Version}}">
+</head>
+<body data-version="{{.Version}}">
+{{template "nav" (navData "lists" .User.Name)}}
+<main>
+  <h1>{{t "lists_title"}}</h1>
+  <p class="hint">{{t "lists_hint"}}</p>
+  <div id="lists">{{template "lists" .Lists}}</div>
+  <p class="offline" id="offline" hidden>{{t "offline"}}</p>
+</main>
+<script src="/app/static/app.js?v={{.Version}}"></script>
+</body>
+</html>{{end}}
+
+{{define "lists"}}
+{{if not .}}<p class="empty">{{t "lists_empty"}}</p>{{end}}
+{{range .}}
+<section class="list{{if .Complete}} complete{{end}}">
+  <header>
+    <h2>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Name}}</h2>
+    <span class="progress">{{t "list_progress" .Done .Total}}</span>
+  </header>
+  {{if .Subtitle}}<p class="sub">{{.Subtitle}}</p>{{end}}
+  <div class="bar-track"><div class="bar-fill" style="width: {{percent .Done .Total}}%"></div></div>
+  <ul>
+  {{$key := .Key}}
+  {{range .Items}}
+    <li>
+      <form method="post" action="/app/ticks" class="tick">
+        <input type="hidden" name="list" value="{{$key}}">
+        <input type="hidden" name="item" value="{{.Text}}">
+        <button type="submit" class="item{{if .Ticked}} ticked{{end}}" aria-pressed="{{.Ticked}}">
+          <span class="box" aria-hidden="true">{{if .Ticked}}✓{{end}}</span>
+          <span class="text">{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}<span class="label">{{.Text}}</span>
+            {{if .By}}<small>{{t "ticked_by" .By}}</small>{{end}}</span>
+        </button>
+      </form>
+    </li>
+  {{end}}
+  </ul>
+</section>
+{{end}}
+{{end}}
+
+{{define "status"}}{{template "head" (t "status_title")}}
+<link rel="stylesheet" href="/app/static/app.css?v={{.Version}}">
+</head>
+<body>
+{{template "nav" (navData "status" .User.Name)}}
+<main>
+  <h1>{{t "status_title"}}</h1>
+  <p class="hint">{{t "status_checked_at" .Now}}</p>
+  <h2>{{t "status_system"}}</h2>
+  <dl class="rows">{{range .System}}<div{{if .Bad}} class="bad"{{end}}><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+  <h2>{{t "status_sources"}}</h2>
+  <dl class="rows">{{range .Sources}}<div{{if .Bad}} class="bad"{{end}}><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}</dl>
+  <h2>{{t "status_logs"}}</h2>
+  {{if .Logs}}
+  <ol class="logs">
+  {{range .Logs}}
+    <li{{if .Error}} class="bad"{{end}}><time>{{.Time}}</time> <b>{{.Level}}</b> {{.Message}}{{if .Attrs}} <code>{{.Attrs}}</code>{{end}}</li>
+  {{end}}
+  </ol>
+  {{else}}<p class="empty">{{t "status_no_logs"}}</p>{{end}}
+</main>
+</body>
+</html>{{end}}

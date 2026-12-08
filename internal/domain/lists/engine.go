@@ -22,6 +22,10 @@ type Facts struct {
 
 // List is a list that is active now.
 type List struct {
+	// Key identifies one occurrence of an event list ("<template>@<event id>")
+	// so that ticks can be stored for it. Empty for schedule and date lists,
+	// which cannot be ticked.
+	Key        string
 	TemplateID string
 	Name       string
 	Person     string
@@ -42,19 +46,64 @@ type ListItem struct {
 func Active(templates []Template, f Facts) []List {
 	var out []List
 	for _, t := range templates {
-		for _, l := range t.activations(f) {
-			for _, it := range t.Items {
-				if it.When == nil || it.When.holds(f) {
-					l.Items = append(l.Items, ListItem{Text: it.Text, Icon: it.Icon})
-				}
+		out = t.appendWithItems(out, t.activations(f), f)
+	}
+	sortByUntil(out)
+	return out
+}
+
+// EventLists returns the lists of event triggers for events that start
+// after f.Now and before until, whether or not they are shown on the display
+// yet. The web app uses it to tick items ahead of time.
+func EventLists(templates []Template, f Facts, until time.Time) []List {
+	var out []List
+	for _, t := range templates {
+		if t.Trigger.Type != "event" {
+			continue
+		}
+		var found []List
+		for i := range f.Events {
+			e := f.Events[i]
+			if e.AllDay || !matches(e, t.Trigger.Keyword, t.Trigger.Calendar) {
+				continue
 			}
-			if len(l.Items) > 0 {
-				out = append(out, l)
+			if e.Start.After(f.Now) && e.Start.Before(until) {
+				found = append(found, t.eventList(e))
 			}
 		}
+		out = t.appendWithItems(out, found, f)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Until.Before(out[j].Until) })
+	sortByUntil(out)
 	return out
+}
+
+// appendWithItems fills each list with the items whose condition holds and
+// appends the lists that are not empty.
+func (t Template) appendWithItems(out, found []List, f Facts) []List {
+	for _, l := range found {
+		for _, it := range t.Items {
+			if it.When == nil || it.When.holds(f) {
+				l.Items = append(l.Items, ListItem{Text: it.Text, Icon: it.Icon})
+			}
+		}
+		if len(l.Items) > 0 {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func (t Template) eventList(e agenda.Event) List {
+	return List{
+		Key:        t.ID + "@" + e.ID,
+		TemplateID: t.ID, Name: t.Name, Person: t.Person, Icon: t.Icon,
+		Until: e.Start,
+		Event: &e,
+	}
+}
+
+func sortByUntil(l []List) {
+	sort.SliceStable(l, func(i, j int) bool { return l[i].Until.Before(l[j].Until) })
 }
 
 // activations returns one List (without items) per reason the template is
@@ -96,10 +145,7 @@ func (t Template) activations(f Facts) []List {
 				continue
 			}
 			if !f.Now.Before(e.Start.Add(-before)) && f.Now.Before(e.Start) {
-				l := base
-				l.Until = e.Start
-				l.Event = &e
-				out = append(out, l)
+				out = append(out, t.eventList(e))
 			}
 		}
 		return out

@@ -107,11 +107,14 @@ func TestLoadSecretsWarnsOnLoosePermissions(t *testing.T) {
 	if len(p.Warnings) != 1 {
 		t.Errorf("expected a permission warning, got %v", p.Warnings)
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, p, _ := LoadSecrets(path); len(p.Warnings) != 0 {
-		t.Errorf("no warning expected with 0600, got %v", p.Warnings)
+	// 0640 root:home-dashboard is how install.sh leaves it on the Pi.
+	for _, mode := range []os.FileMode{0o600, 0o640} {
+		if err := os.Chmod(path, mode); err != nil {
+			t.Fatal(err)
+		}
+		if _, p, _ := LoadSecrets(path); len(p.Warnings) != 0 {
+			t.Errorf("no warning expected with %o, got %v", mode, p.Warnings)
+		}
 	}
 }
 
@@ -124,8 +127,8 @@ latitude = 48.1
 longitude = 11.3
 [calendars.mom]
 label = "Mamma"
-[screens.salotto]
-[screens.ingresso]
+[screens.living-room]
+[screens.hallway]
 agenda_days = 1
 text_size = 1.2
 [screens.Bad_Name]
@@ -137,11 +140,11 @@ text_size = 3
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(s.ScreenIDs(), ","); got != "Bad_Name,fragments,ingresso,salotto" {
+	if got := strings.Join(s.ScreenIDs(), ","); got != "Bad_Name,fragments,hallway,living-room" {
 		t.Errorf("ids = %s", got)
 	}
-	if s.Screens["ingresso"].TextSize != 1.2 {
-		t.Errorf("ingresso = %+v", s.Screens["ingresso"])
+	if s.Screens["hallway"].TextSize != 1.2 {
+		t.Errorf("hallway = %+v", s.Screens["hallway"])
 	}
 	all := strings.Join(p.Errors, "\n")
 	for _, want := range []string{
@@ -154,7 +157,47 @@ text_size = 3
 			t.Errorf("missing %q in:\n%s", want, all)
 		}
 	}
-	if strings.Contains(all, "ingresso") || strings.Contains(all, "salotto") {
+	if strings.Contains(all, "hallway") || strings.Contains(all, "living-room") {
 		t.Errorf("valid screens reported: %s", all)
+	}
+}
+
+func TestUsers(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "settings.toml", `
+schema = 1
+[location]
+latitude = 48.1
+longitude = 11.3
+[calendars.mom]
+label = "Mamma"
+[users.mom]
+name = "Mamma"
+[users.dad]
+name = "Papà"
+[users.Nobody]
+`, 0o644)
+	s, p, err := LoadSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(s.UserIDs(), ","); got != "Nobody,dad,mom" {
+		t.Errorf("ids = %s", got)
+	}
+	all := strings.Join(p.Errors, "\n")
+	if !strings.Contains(all, "users.Nobody: id must be") || !strings.Contains(all, "users.Nobody: name is required") {
+		t.Errorf("errors = %s", all)
+	}
+
+	path := writeFile(t, dir, "secrets.toml", "[users.mom]\npin = \"1234\"\n[users.dad]\npin = \"12a4\"\n", 0o600)
+	sec, p, err := LoadSecrets(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sec.Users["mom"].PIN != "1234" || sec.Users["dad"].PIN != "" {
+		t.Errorf("pins = %+v", sec.Users)
+	}
+	if len(p.Warnings) != 1 || !strings.Contains(p.Warnings[0], "users.dad") {
+		t.Errorf("warnings = %v", p.Warnings)
 	}
 }

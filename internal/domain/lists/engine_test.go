@@ -187,3 +187,40 @@ func TestWeatherWithoutForecastHidesItem(t *testing.T) {
 		t.Error("51% must show the item")
 	}
 }
+
+func TestEventListsAheadOfTime(t *testing.T) {
+	ts := examples(t)
+	swim := timed("child", "Nuoto #piscina", 8, 16, 30)
+	swim.ID = "nuoto-1"
+	late := timed("child", "Nuoto #piscina", 8, 19, 0)
+	late.ID = "nuoto-2"
+	tomorrow := timed("child", "Nuoto #piscina", 9, 8, 0)
+	tomorrow.ID = "nuoto-3"
+	f := Facts{Now: at(8, 9, 0), Events: []agenda.Event{swim, late, tomorrow}}
+
+	// At 09:00 neither is on the display yet (show_before is 3h)...
+	if got := find(active(ts, f), "swimming"); got != "" {
+		t.Fatalf("display shows %q", got)
+	}
+	// ...but the web app already offers both of today, in order, with keys.
+	got := EventLists(ts, f, at(9, 0, 0))
+	if len(got) != 2 || got[0].Key != "swimming@nuoto-1" || got[1].Key != "swimming@nuoto-2" {
+		t.Fatalf("event lists = %+v", got)
+	}
+	if len(got[0].Items) == 0 || got[0].Event.ID != "nuoto-1" {
+		t.Errorf("first list = %+v", got[0])
+	}
+
+	// Started events are gone.
+	if got := EventLists(ts, Facts{Now: at(8, 16, 30), Events: f.Events}, at(9, 0, 0)); len(got) != 1 || got[0].Key != "swimming@nuoto-2" {
+		t.Errorf("after the first start: %+v", got)
+	}
+
+	// The display uses the same key, so ticks show up there.
+	on := Active(ts, Facts{Now: at(8, 14, 0), Events: f.Events})
+	for _, l := range on {
+		if l.TemplateID == "swimming" && l.Key != "swimming@nuoto-1" {
+			t.Errorf("display key = %q", l.Key)
+		}
+	}
+}

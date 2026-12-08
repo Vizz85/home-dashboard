@@ -44,6 +44,13 @@ type Settings struct {
 	Display   Display             `toml:"display"`
 	Screens   map[string]Screen   `toml:"screens"`
 	Calendars map[string]Calendar `toml:"calendars"`
+	Users     map[string]User     `toml:"users"`
+}
+
+// User is a person who can sign in to the web app. The PIN lives in the
+// secrets file under the same key.
+type User struct {
+	Name string `toml:"name"` // shown in the web app, e.g. "Mamma"
 }
 
 // Screen is an optional profile for one physical screen, served at
@@ -211,6 +218,14 @@ func (s Settings) Validate() Problems {
 			p.errorf("calendars.%s: unknown color %q (use one of %s)", id, c.Color, strings.Join(Colors, ", "))
 		}
 	}
+	for _, id := range s.UserIDs() {
+		if !screenIDRE.MatchString(id) {
+			p.errorf("users.%s: id must be lowercase letters, digits and dashes", id)
+		}
+		if s.Users[id].Name == "" {
+			p.errorf("users.%s: name is required", id)
+		}
+	}
 	return p
 }
 
@@ -220,6 +235,16 @@ var screenIDRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 func (s Settings) ScreenIDs() []string {
 	ids := make([]string, 0, len(s.Screens))
 	for id := range s.Screens {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// UserIDs returns the user keys in a stable order.
+func (s Settings) UserIDs() []string {
+	ids := make([]string, 0, len(s.Users))
+	for id := range s.Users {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
@@ -249,15 +274,23 @@ func (s Settings) TimeLocation() *time.Location {
 // repository.
 type Secrets struct {
 	Calendars map[string]CalendarSecret `toml:"calendars"`
+	Users     map[string]UserSecret     `toml:"users"`
 }
+
+// UserSecret holds the PIN of one web app user.
+type UserSecret struct {
+	PIN string `toml:"pin"`
+}
+
+var pinRE = regexp.MustCompile(`^[0-9]{4,8}$`)
 
 // CalendarSecret holds the private ICS address of one calendar.
 type CalendarSecret struct {
 	URL string `toml:"url"`
 }
 
-// LoadSecrets reads the secrets file. It warns when the file can be read by
-// other users.
+// LoadSecrets reads the secrets file. It warns when every user on the system
+// can read it; group access is fine (on the Pi the file is root:home-dashboard 0640).
 func LoadSecrets(path string) (Secrets, Problems, error) {
 	var s Secrets
 	var p Problems
@@ -265,11 +298,22 @@ func LoadSecrets(path string) (Secrets, Problems, error) {
 	if err != nil {
 		return s, p, fmt.Errorf("secrets file: %w", err)
 	}
-	if info.Mode().Perm()&0o077 != 0 {
-		p.warningf("%s is readable by other users; use chmod 600", path)
+	if info.Mode().Perm()&0o007 != 0 {
+		p.warningf("%s is readable by every user; use chmod 640 or 600", path)
 	}
 	if _, err := toml.DecodeFile(path, &s); err != nil {
 		return s, p, fmt.Errorf("read %s: %w", path, err)
+	}
+	ids := make([]string, 0, len(s.Users))
+	for id := range s.Users {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if !pinRE.MatchString(s.Users[id].PIN) {
+			p.warningf("users.%s: pin must be 4 to 8 digits; this user cannot sign in", id)
+			s.Users[id] = UserSecret{} // never accept a malformed PIN
+		}
 	}
 	return s, p, nil
 }

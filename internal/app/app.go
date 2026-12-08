@@ -14,26 +14,34 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Vizz85/home-dashboard/internal/adapter/filestore"
 	"github.com/Vizz85/home-dashboard/internal/adapter/ics"
 	"github.com/Vizz85/home-dashboard/internal/adapter/openmeteo"
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
 	"github.com/Vizz85/home-dashboard/internal/platform/bus"
 	"github.com/Vizz85/home-dashboard/internal/platform/clock"
 	"github.com/Vizz85/home-dashboard/internal/platform/config"
+	"github.com/Vizz85/home-dashboard/internal/platform/logbuf"
 	"github.com/Vizz85/home-dashboard/internal/platform/scheduler"
+	"github.com/Vizz85/home-dashboard/internal/platform/sysinfo"
+	"github.com/Vizz85/home-dashboard/internal/web/auth"
 	"github.com/Vizz85/home-dashboard/internal/web/display"
 	"github.com/Vizz85/home-dashboard/internal/web/sse"
+	"github.com/Vizz85/home-dashboard/internal/web/webapp"
 )
 
 // Options are the command-line settings of `home-dashboard serve`.
 type Options struct {
 	ConfigDir   string
 	SecretsFile string
+	DataDir     string
 	Addr        string
 	Version     string
+	Logs        *logbuf.Buffer // recent warnings for the status page; nil = none kept
 }
 
 // agendaHorizonDays is how far ahead calendars are expanded. It covers the
@@ -79,6 +87,19 @@ func Run(ctx context.Context, opts Options) error {
 	listsSvc := lists.NewService(filepath.Join(opts.ConfigDir, "lists"), settings.CalendarIDs(),
 		agendaSvc, weatherSvc, clk, loc, publish)
 
+	ticksSvc, err := ticks.NewService(filestore.File{Path: filepath.Join(opts.DataDir, "ticks.json")}, clk, loc, publish)
+	if err != nil {
+		return fmt.Errorf("load ticks: %w", err)
+	}
+	authn, err := auth.New(users(settings, secrets), filestore.File{Path: filepath.Join(opts.DataDir, "sessions.json")}, clk)
+	if err != nil {
+		return fmt.Errorf("load sessions: %w", err)
+	}
+	logs := opts.Logs
+	if logs == nil {
+		logs = logbuf.New(1)
+	}
+
 	go scheduler.Every(ctx, "calendars", settings.Refresh.Calendars.Duration, agendaSvc.Refresh)
 	// Picks up template changes (edits, git pulls) without a restart.
 	go scheduler.Every(ctx, "list templates", settings.Refresh.Config.Duration, listsSvc.Reload)
@@ -93,12 +114,27 @@ func Run(ctx context.Context, opts Options) error {
 		Agenda:     agendaSvc,
 		Weather:    weatherSvc,
 		Lists:      listsSvc,
+		Ticks:      ticksSvc,
 		Clock:      clk,
 		Translator: i18n.Italian(),
 		Location:   loc,
 		AgendaDays: settings.Display.AgendaDays,
 		Screens:    screens(settings),
 		Version:    opts.Version,
+	}).Register(mux)
+	(&webapp.Handler{
+		Auth:       authn,
+		Lists:      listsSvc,
+		Ticks:      ticksSvc,
+		Agenda:     agendaSvc,
+		Weather:    weatherSvc,
+		Logs:       logs,
+		System:     func() sysinfo.Info { return sysinfo.Read(sysinfo.DefaultPaths, opts.DataDir) },
+		Clock:      clk,
+		Translator: i18n.Italian(),
+		Location:   loc,
+		Version:    opts.Version,
+		Started:    clk.Now(),
 	}).Register(mux)
 
 	return serveHTTP(ctx, ln, mux)
@@ -142,6 +178,28 @@ func calendars(s config.Settings, secrets config.Secrets, loc *time.Location) []
 			Visible: c.Visible(),
 			Source:  ics.New(sec.URL, nil, loc),
 		})
+	}
+	return out
+}
+
+// users joins the web app users of settings.toml with their PINs from the
+// secrets file. Users without a PIN are listed but cannot sign in.
+func users(s config.Settings, secrets config.Secrets) []auth.User {
+	for id := range secrets.Users {
+		if _, ok := s.Users[id]; !ok {
+			slog.Warn("secrets file has a user that is not in settings.toml; ignored", "user", id)
+		}
+	}
+	var out []auth.User
+	for _, id := range s.UserIDs() {
+		pin := secrets.Users[id].PIN
+		if pin == "" {
+			slog.Warn("user has no pin in the secrets file and cannot sign in", "user", id)
+		}
+		out = append(out, auth.User{ID: id, Name: s.Users[id].Name, PIN: pin})
+	}
+	if len(out) == 0 {
+		slog.Warn("no users in settings.toml: nobody can sign in to the web app")
 	}
 	return out
 }
