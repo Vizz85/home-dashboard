@@ -1,6 +1,6 @@
 # Home Dashboard
 
-A family wall display for a Raspberry Pi and an HDMI monitor: calendar
+A family wall display served from a Raspberry Pi to a tablet: calendar
 agenda, weather, checklists before leaving home, daily routines and a photo
 slideshow. Family members tick items and upload photos from their phones
 through a small web app.
