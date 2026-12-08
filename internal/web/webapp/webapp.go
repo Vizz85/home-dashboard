@@ -118,7 +118,7 @@ type loginData struct {
 
 func (h *Handler) loginPage(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.Auth.Lookup(auth.Token(r)); ok {
-		http.Redirect(w, r, auth.SafeNext(r.URL.Query().Get("next"), "/app"), http.StatusSeeOther)
+		http.Redirect(w, r, auth.SafeNext(r.URL.Query().Get("next"), "/app"), http.StatusSeeOther) //nolint:gosec // G710: SafeNext only allows local paths
 		return
 	}
 	h.render(w, http.StatusOK, "login", loginData{Version: h.Version, Users: h.signInUsers(), Next: r.URL.Query().Get("next")})
@@ -147,7 +147,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("signed in", "user", user, "client", auth.ClientIP(r))
 	auth.SetCookie(w, token)
-	http.Redirect(w, r, auth.SafeNext(next, "/app"), http.StatusSeeOther)
+	http.Redirect(w, r, auth.SafeNext(next, "/app"), http.StatusSeeOther) //nolint:gosec // G710: SafeNext only allows local paths
 }
 
 func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {

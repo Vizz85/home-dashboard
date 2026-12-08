@@ -208,7 +208,7 @@ func UserFrom(ctx context.Context) (User, bool) {
 
 // SetCookie stores the session token in the browser.
 func SetCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
+	http.SetCookie(w, &http.Cookie{ //nolint:gosec // G124: plain HTTP inside the home network; Secure would make browsers drop the cookie
 		Name: CookieName, Value: token, Path: "/",
 		MaxAge:   int(sessionLifetime / time.Second),
 		HttpOnly: true, SameSite: http.SameSiteLaxMode,
@@ -218,7 +218,7 @@ func SetCookie(w http.ResponseWriter, token string) {
 
 // ClearCookie removes the session cookie.
 func ClearCookie(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode})
+	http.SetCookie(w, &http.Cookie{Name: CookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteLaxMode}) //nolint:gosec // G124: see SetCookie
 }
 
 // Token returns the session token of the request, if any.
