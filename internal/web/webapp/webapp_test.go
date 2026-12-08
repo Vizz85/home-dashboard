@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
@@ -49,7 +50,19 @@ func (fakeLists) Upcoming() []lists.List {
 	}}
 }
 
-func (fakeLists) Templates() []lists.Template { return make([]lists.Template, 3) }
+func (fakeLists) Templates() []lists.Template {
+	ts, failed := lists.LoadDir("../../../examples/config/lists")
+	if len(failed) > 0 {
+		panic(failed)
+	}
+	return ts
+}
+
+func (f fakeLists) Preview(day time.Time) []lists.List {
+	ts := f.Templates()
+	swim := agenda.Event{ID: "p1", CalendarID: "child", Title: "Nuoto #piscina", Start: day.Add(16*time.Hour + 30*time.Minute)}
+	return lists.Preview(ts, lists.Facts{Now: day.Add(12 * time.Hour), Events: []agenda.Event{swim}})
+}
 
 type fakeAgenda struct{}
 
@@ -84,8 +97,12 @@ func setup(t *testing.T) (http.Handler, *ticks.Service, *logbuf.Buffer) {
 	logs := logbuf.New(10)
 	temp := 52.0
 	bits := uint64(0x50000)
+	dates, err := datelists.NewService(&memStore{}, clk, berlin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := &Handler{
-		Auth: a, Lists: fakeLists{}, Ticks: tk, Agenda: fakeAgenda{}, Weather: fakeWeather{}, Logs: logs,
+		Auth: a, Lists: fakeLists{}, Ticks: tk, Dates: dates, Agenda: fakeAgenda{}, Weather: fakeWeather{}, Logs: logs,
 		System: func() sysinfo.Info {
 			return sysinfo.Info{TemperatureC: &temp, Throttled: &bits, MemTotalMB: 905, MemAvailMB: 610}
 		},
@@ -228,7 +245,7 @@ func TestStatus(t *testing.T) {
 		"Calendario Mamma", "aggiornato alle 13:00 · 12 eventi",
 		"mai caricato: 404 Not Found",
 		"Meteo", "aggiornato alle 12:45",
-		"3 caricati",
+		"5 caricati",
 		"Backup", "aggiornato alle 03:31 · 3,0 MB",
 		"calendar refresh failed", "calendar=waste",
 	} {
@@ -273,5 +290,59 @@ func TestBackupRow(t *testing.T) {
 	}
 	if r := h.backupRow(now); !r.Bad {
 		t.Errorf("two nights without a backup not flagged: %+v", r)
+	}
+}
+
+func TestTemplatePreview(t *testing.T) {
+	h, _, _ := setup(t)
+	token := signIn(t, h)
+	// Wednesday 9 December.
+	rec := do(h, "GET", "/app/templates?day=2026-12-09", nil, token, nil)
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Mercoledì 9 dicembre", "Prima di scuola", "07:00–07:45", "Lavati la faccia e i denti",
+		"Nuoto #piscina alle 16:30 · compare dalle 13:30",
+		"lun–ven, 07:00–07:45 · sospesa con: holidays", "eventi con «#piscina», 3h prima",
+		"il 23.12.2026, 06:00–10:00", "lists/swimming.toml",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("preview misses %q", want)
+		}
+	}
+	// A bad date falls back to today.
+	if rec := do(h, "GET", "/app/templates?day=nonsense", nil, token, nil); !strings.Contains(rec.Body.String(), "Martedì 8 dicembre") {
+		t.Error("bad day not ignored")
+	}
+}
+
+func TestDateLists(t *testing.T) {
+	h, _, _ := setup(t)
+	token := signIn(t, h)
+	same := map[string]string{"Sec-Fetch-Site": "same-origin"}
+
+	rec := do(h, "POST", "/app/date-lists", url.Values{"name": {"Spesa"}, "date": {"2026-12-08"}, "items": {"Latte\nPane"}}, token, same)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body.String())
+	}
+	body := do(h, "GET", "/app", nil, token, nil).Body.String()
+	for _, want := range []string{"Liste con data", "Spesa", "Martedì 8 dicembre", "Latte, Pane", "creata da Mamma"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("home misses %q", want)
+		}
+	}
+
+	// Invalid input keeps what was typed and explains.
+	rec = do(h, "POST", "/app/date-lists", url.Values{"name": {"Gita"}, "date": {"2026-12-01"}, "items": {"Panino"}}, token, same)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Controlla i campi") || !strings.Contains(rec.Body.String(), "Panino") {
+		t.Errorf("invalid = %d", rec.Code)
+	}
+
+	id := strings.Split(strings.Split(body, `/app/date-lists/`)[1], `/delete`)[0]
+	rec = do(h, "POST", "/app/date-lists/"+id+"/delete", nil, token, same)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("delete = %d", rec.Code)
+	}
+	if strings.Contains(do(h, "GET", "/app", nil, token, nil).Body.String(), "Latte, Pane") {
+		t.Error("still listed after delete")
 	}
 }

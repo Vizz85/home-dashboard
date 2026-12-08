@@ -1,6 +1,7 @@
 package lists
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -221,6 +222,38 @@ func TestEventListsAheadOfTime(t *testing.T) {
 	for _, l := range on {
 		if l.TemplateID == "swimming" && l.Key != "swimming@nuoto-1" {
 			t.Errorf("display key = %q", l.Key)
+		}
+	}
+}
+
+func TestPreview(t *testing.T) {
+	ts := examples(t)
+	swim := timed("child", "Nuoto #piscina", 9, 16, 30)
+	swim.ID = "s1"
+	// Wednesday 9 December: school routine, swimming, bedtime.
+	got := Preview(ts, Facts{Now: at(9, 12, 0), Events: []agenda.Event{swim}})
+	var ids []string
+	for _, l := range got {
+		ids = append(ids, l.TemplateID)
+	}
+	joined := strings.Join(ids, ",")
+	for _, want := range []string{"before-school", "swimming", "bedtime"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("preview of wednesday misses %s: %s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "christmas-trip") {
+		t.Errorf("date list on the wrong day: %s", joined)
+	}
+	// The date list shows on its day.
+	if got := Preview(ts, Facts{Now: at(23, 12, 0)}); !strings.Contains(fmt.Sprint(got), "christmas-trip") {
+		t.Errorf("23 December: %+v", got)
+	}
+	// School holidays pause the routine.
+	got = Preview(ts, Facts{Now: at(9, 12, 0), Events: []agenda.Event{allDay("holidays", "Weihnachtsferien", 9)}})
+	for _, l := range got {
+		if l.TemplateID == "before-school" {
+			t.Error("routine shown during holidays")
 		}
 	}
 }
