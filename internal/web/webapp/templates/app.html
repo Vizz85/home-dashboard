@@ -14,6 +14,7 @@
 <header class="bar">
   <nav>
     <a href="/app"{{if eq .Page "lists"}} aria-current="page"{{end}}>{{t "nav_lists"}}</a>
+    <a href="/app/templates"{{if eq .Page "templates"}} aria-current="page"{{end}}>{{t "nav_templates"}}</a>
     <a href="/status"{{if eq .Page "status"}} aria-current="page"{{end}}>{{t "nav_status"}}</a>
   </nav>
   <form method="post" action="/app/logout" class="who">
@@ -62,6 +63,35 @@
   <p class="hint">{{t "lists_hint"}}</p>
   <div id="lists">{{template "lists" .Lists}}</div>
   <p class="offline" id="offline" hidden>{{t "offline"}}</p>
+
+  <h2 id="dated">{{t "dated_title"}}</h2>
+  {{if not .Dated}}<p class="empty">{{t "dated_empty"}}</p>{{end}}
+  {{range .Dated}}
+  <div class="dated">
+    <div>
+      <strong>{{.Name}}</strong>
+      <span class="sub">{{.When}}</span>
+      <span class="items">{{.Items}}</span>
+      {{if .By}}<small>{{t "dated_by" .By}}</small>{{end}}
+    </div>
+    <form method="post" action="/app/date-lists/{{.ID}}/delete"><button type="submit" class="link">{{t "dated_delete"}}</button></form>
+  </div>
+  {{end}}
+  <details class="new"{{if .Error}} open{{end}}>
+    <summary>{{t "dated_new"}}</summary>
+    <form method="post" action="/app/date-lists" class="form">
+      {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+      <label>{{t "dated_name"}}<input name="name" value="{{.Form.Name}}" maxlength="60" required></label>
+      <label>{{t "dated_date"}}<input type="date" name="date" value="{{.Form.Date}}" min="{{.Today}}" required></label>
+      <div class="pair">
+        <label>{{t "dated_from"}}<input type="time" name="from" value="{{.Form.From}}"></label>
+        <label>{{t "dated_to"}}<input type="time" name="to" value="{{.Form.To}}"></label>
+      </div>
+      <p class="hint">{{t "dated_times_hint"}}</p>
+      <label>{{t "dated_items"}}<textarea name="items" rows="5" required placeholder="{{t "dated_items_placeholder"}}">{{.Form.Items}}</textarea></label>
+      <button type="submit" class="primary">{{t "dated_create"}}</button>
+    </form>
+  </details>
 </main>
 <script src="/app/static/app.js?v={{.Version}}"></script>
 </body>
@@ -117,6 +147,36 @@
   {{end}}
   </ol>
   {{else}}<p class="empty">{{t "status_no_logs"}}</p>{{end}}
+</main>
+</body>
+</html>{{end}}
+
+{{define "templates"}}{{template "head" (t "templates_title")}}
+<link rel="stylesheet" href="/app/static/app.css?v={{.Version}}">
+</head>
+<body>
+{{template "nav" (navData "templates" .User.Name)}}
+<main>
+  <h1>{{t "templates_title"}}</h1>
+  <p class="hint">{{t "templates_hint"}}</p>
+  <nav class="days">
+  {{range .Days}}<a href="?day={{.Value}}"{{if .Selected}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+  </nav>
+  <h2>{{.DayTitle}}</h2>
+  {{if not .Lists}}<p class="empty">{{t "templates_day_empty"}}</p>{{end}}
+  {{range .Lists}}
+  <section class="list preview">
+    <header><h2>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Name}}</h2></header>
+    <p class="sub">{{.When}}</p>
+    <ul class="plain">{{range .Items}}<li>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Text}}</li>{{end}}</ul>
+  </section>
+  {{end}}
+  {{if .WeatherUnknown}}<p class="hint">{{t "templates_weather_unknown"}}</p>{{end}}
+  <h2>{{t "templates_all"}}</h2>
+  <dl class="rows">
+  {{range .Templates}}<div><dt>{{if .Icon}}<span class="emoji">{{.Icon}}</span> {{end}}{{.Name}}<small>{{.File}}</small></dt><dd>{{.Trigger}}</dd></div>{{end}}
+  </dl>
+  <p class="hint">{{t "templates_edit_hint"}}</p>
 </main>
 </body>
 </html>{{end}}

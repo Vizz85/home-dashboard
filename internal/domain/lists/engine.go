@@ -283,3 +283,52 @@ func matches(e agenda.Event, keyword, calendar string) bool {
 	}
 	return keyword == "" || strings.Contains(strings.ToLower(e.Title), strings.ToLower(keyword))
 }
+
+// Preview returns the lists a day would show, each evaluated at the moment it
+// appears (the start of its window, or show_before ahead of its event).
+// f.Now is any time on that day; f.Events must cover that day and the next,
+// f.Today the forecast for that day if known (weather items are hidden
+// otherwise). Used by the web app to check templates before the day comes.
+func Preview(templates []Template, f Facts) []List {
+	day := agenda.StartOfDay(f.Now)
+	var out []List
+	for _, t := range templates {
+		for _, at := range t.appearances(f.Events, day) {
+			g := f
+			g.Now = at
+			out = append(out, Active([]Template{t}, g)...)
+		}
+	}
+	sortByUntil(out)
+	return out
+}
+
+// appearances returns the moments on day when the template's lists appear.
+func (t Template) appearances(events []agenda.Event, day time.Time) []time.Time {
+	tr := t.Trigger
+	switch tr.Type {
+	case "schedule", "date":
+		if at, ok := clockOn(day, tr.From); ok {
+			return []time.Time{at}
+		}
+	case "event":
+		before := DefaultShowBefore
+		if d, err := time.ParseDuration(tr.ShowBefore); err == nil && d > 0 {
+			before = d
+		}
+		end := day.AddDate(0, 0, 1)
+		var out []time.Time
+		for _, e := range events {
+			if e.AllDay || e.Start.Before(day) || !e.Start.Before(end) || !matches(e, tr.Keyword, tr.Calendar) {
+				continue
+			}
+			at := e.Start.Add(-before)
+			if at.Before(day) {
+				at = day
+			}
+			out = append(out, at)
+		}
+		return out
+	}
+	return nil
+}

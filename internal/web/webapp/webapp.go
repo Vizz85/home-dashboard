@@ -10,9 +10,11 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
+	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
@@ -33,6 +35,14 @@ var staticFS embed.FS
 type ListsReader interface {
 	Upcoming() []lists.List
 	Templates() []lists.Template
+	Preview(day time.Time) []lists.List
+}
+
+// DateLists is what the app needs to manage the checklists of a day.
+type DateLists interface {
+	Coming() []datelists.List
+	Create(in datelists.Input, user string) (datelists.List, error)
+	Delete(id string) error
 }
 
 // TickStore is what the app needs from the ticks service.
@@ -71,6 +81,7 @@ type Handler struct {
 	Auth       *auth.Auth
 	Lists      ListsReader
 	Ticks      TickStore
+	Dates      DateLists
 	Agenda     AgendaStatus
 	Weather    WeatherStatus
 	Logs       LogReader
@@ -109,6 +120,9 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("POST /app/ticks", private(h.toggle))
 	mux.Handle("POST /app/logout", private(h.logout))
 	mux.Handle("GET /status", private(h.status))
+	mux.Handle("GET /app/templates", private(h.templates))
+	mux.Handle("POST /app/date-lists", private(h.createDateList))
+	mux.Handle("POST /app/date-lists/{id}/delete", private(h.deleteDateList))
 }
 
 type navData struct {
@@ -185,11 +199,68 @@ type homeData struct {
 	Version string
 	User    auth.User
 	Lists   []listView
+	Dated   []datedView
+	Today   string // YYYY-MM-DD, default and minimum of the date field
+	Form    datelists.Input
+	Error   string
+}
+
+type datedView struct {
+	ID    string
+	Name  string
+	When  string
+	Items string
+	By    string
 }
 
 func (h *Handler) home(w http.ResponseWriter, r *http.Request) {
+	h.renderHome(w, r, http.StatusOK, datelists.Input{}, "")
+}
+
+func (h *Handler) renderHome(w http.ResponseWriter, r *http.Request, status int, form datelists.Input, msg string) {
 	u, _ := auth.UserFrom(r.Context())
-	h.render(w, http.StatusOK, "home", homeData{Version: h.Version, User: u, Lists: h.listViews()})
+	today := h.Clock.Now().In(h.Location).Format("2006-01-02")
+	if form.Date == "" {
+		form.Date = today
+	}
+	d := homeData{Version: h.Version, User: u, Lists: h.listViews(), Today: today, Form: form, Error: msg}
+	if h.Dates != nil {
+		names := h.userNames()
+		for _, l := range h.Dates.Coming() {
+			d.Dated = append(d.Dated, datedView{
+				ID: l.ID, Name: l.Name, When: h.datedWhen(l), Items: strings.Join(l.Items, ", "), By: names[l.CreatedBy],
+			})
+		}
+	}
+	h.render(w, status, "home", d)
+}
+
+func (h *Handler) createDateList(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.UserFrom(r.Context())
+	in := datelists.Input{
+		Name: r.PostFormValue("name"), Date: r.PostFormValue("date"),
+		From: r.PostFormValue("from"), To: r.PostFormValue("to"), Items: r.PostFormValue("items"),
+	}
+	if _, err := h.Dates.Create(in, u.ID); err != nil {
+		if errors.Is(err, datelists.ErrInvalid) {
+			h.renderHome(w, r, http.StatusUnprocessableEntity, in, h.Translator.T("dated_invalid"))
+			return
+		}
+		slog.Error("date list not saved", "err", err)
+		h.renderHome(w, r, http.StatusInternalServerError, in, h.Translator.T("error_generic"))
+		return
+	}
+	slog.Info("date list created", "user", u.ID, "date", in.Date)
+	http.Redirect(w, r, "/app#dated", http.StatusSeeOther)
+}
+
+func (h *Handler) deleteDateList(w http.ResponseWriter, r *http.Request) {
+	if err := h.Dates.Delete(r.PathValue("id")); err != nil {
+		slog.Error("date list not deleted", "err", err)
+		http.Error(w, h.Translator.T("error_generic"), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/app#dated", http.StatusSeeOther)
 }
 
 func (h *Handler) listsFragment(w http.ResponseWriter, _ *http.Request) {
