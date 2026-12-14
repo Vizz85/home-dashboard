@@ -1,8 +1,11 @@
 package webapp
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +16,7 @@ import (
 	"github.com/Vizz85/home-dashboard/internal/domain/agenda"
 	"github.com/Vizz85/home-dashboard/internal/domain/datelists"
 	"github.com/Vizz85/home-dashboard/internal/domain/lists"
+	"github.com/Vizz85/home-dashboard/internal/domain/photos"
 	"github.com/Vizz85/home-dashboard/internal/domain/ticks"
 	"github.com/Vizz85/home-dashboard/internal/domain/weather"
 	"github.com/Vizz85/home-dashboard/internal/i18n"
@@ -101,8 +105,12 @@ func setup(t *testing.T) (http.Handler, *ticks.Service, *logbuf.Buffer) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ph, err := photos.NewService(t.TempDir(), stubProc{}, &memStore{}, clk, berlin, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	h := &Handler{
-		Auth: a, Lists: fakeLists{}, Ticks: tk, Dates: dates, Agenda: fakeAgenda{}, Weather: fakeWeather{}, Logs: logs,
+		Auth: a, Lists: fakeLists{}, Ticks: tk, Dates: dates, Photos: ph, Agenda: fakeAgenda{}, Weather: fakeWeather{}, Logs: logs,
 		System: func() sysinfo.Info {
 			return sysinfo.Info{TemperatureC: &temp, Throttled: &bits, MemTotalMB: 905, MemAvailMB: 610}
 		},
@@ -346,3 +354,88 @@ func TestDateLists(t *testing.T) {
 		t.Error("still listed after delete")
 	}
 }
+
+type stubProc struct{}
+
+func (stubProc) Process(data []byte) (photos.Processed, error) {
+	if !bytes.HasPrefix(data, []byte("JPEG")) {
+		return photos.Processed{}, errors.New("not an image")
+	}
+	return photos.Processed{Display: data, Thumb: []byte("thumb"), Width: 10, Height: 10, Format: "jpeg"}, nil
+}
+
+func upload(t *testing.T, h http.Handler, token string, fragment bool, files map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for name, content := range files {
+		fw, err := mw.CreateFormFile("photos", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fw.Write([]byte(content))
+	}
+	_ = mw.Close()
+	req := httptest.NewRequest("POST", "/app/photos", &body)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	if fragment {
+		req.Header.Set("X-Fragment", "photos")
+	}
+	req.AddCookie(&http.Cookie{Name: auth.CookieName, Value: token})
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestPhotos(t *testing.T) {
+	h, _, _ := setup(t)
+	token := signIn(t, h)
+
+	rec := upload(t, h, token, false, map[string]string{"a.jpg": "JPEG a", "b.jpg": "JPEG b"})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/app/photos?ok=2" {
+		t.Fatalf("upload = %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if rec := upload(t, h, token, true, map[string]string{"c.jpg": "JPEG c"}); rec.Code != http.StatusNoContent {
+		t.Errorf("script upload = %d", rec.Code)
+	}
+	rec = upload(t, h, token, false, map[string]string{"notes.txt": "hello"})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "notes.txt") {
+		t.Errorf("bad file = %d", rec.Code)
+	}
+
+	body := do(h, "GET", "/app/photos?ok=2", nil, token, nil).Body.String()
+	if !strings.Contains(body, h2t("photos_uploaded", "2")) || !strings.Contains(body, "3 foto, 3 nel carosello") || !strings.Contains(body, "Martedì 8 dicembre 2026 · Mamma") {
+		t.Errorf("photos page:\n%s", body)
+	}
+	id := strings.Split(strings.Split(body, `/app/photos/`)[1], `/`)[0]
+
+	rec = do(h, "GET", "/app/photos/"+id+"/thumb.jpg", nil, token, nil)
+	if rec.Code != 200 || rec.Body.String() != "thumb" {
+		t.Errorf("thumb = %d %q", rec.Code, rec.Body.String())
+	}
+	if rec := do(h, "GET", "/app/photos/"+id+"/thumb.jpg", nil, "", nil); rec.Code != http.StatusSeeOther {
+		t.Errorf("thumb without sign-in = %d", rec.Code)
+	}
+
+	same := map[string]string{"Sec-Fetch-Site": "same-origin"}
+	if rec := do(h, "POST", "/app/photos/"+id+"/hide", nil, token, same); rec.Code != http.StatusSeeOther {
+		t.Errorf("hide = %d", rec.Code)
+	}
+	if !strings.Contains(do(h, "GET", "/app/photos", nil, token, nil).Body.String(), "3 foto, 2 nel carosello") {
+		t.Error("hidden photo still counted")
+	}
+	if rec := do(h, "POST", "/app/photos/"+id+"/delete", nil, token, same); rec.Code != http.StatusSeeOther {
+		t.Errorf("delete = %d", rec.Code)
+	}
+	if rec := do(h, "POST", "/app/photos/"+id+"/delete", nil, token, same); rec.Code != http.StatusNotFound {
+		t.Errorf("second delete = %d", rec.Code)
+	}
+	if rec := do(h, "POST", "/app/photos/"+id+"/explode", nil, token, same); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown action = %d", rec.Code)
+	}
+}
+
+// h2t returns an Italian text, so tests do not spell Italian words that
+// the spell checker takes for English typos.
+func h2t(key string, args ...any) string { return i18n.Italian().T(key, args...) }
