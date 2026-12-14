@@ -2,6 +2,7 @@ package display
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
@@ -444,5 +445,31 @@ func TestPhotoMode(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("%s = %d", bad, rec.Code)
 		}
+	}
+}
+
+func TestManifest(t *testing.T) {
+	h := &Handler{Agenda: sample, Weather: fakeWeather{}, Clock: clock.Fixed(now), Translator: i18n.Italian(), Location: berlin,
+		AgendaDays: 2, Screens: map[string]Screen{"hallway": {AgendaDays: 1, TextSize: 1}}}
+	mux := http.NewServeMux()
+	h.Register(mux)
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		return rec
+	}
+	rec := get("/display/manifest.webmanifest?screen=hallway")
+	var m map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil || m["start_url"] != "/display/hallway" || m["display"] != "fullscreen" {
+		t.Errorf("manifest = %s", rec.Body.String())
+	}
+	if rec := get("/display/manifest.webmanifest"); !strings.Contains(rec.Body.String(), `"start_url":"/display"`) {
+		t.Errorf("default manifest = %s", rec.Body.String())
+	}
+	if rec := get("/display/manifest.webmanifest?screen=kitchen"); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown screen = %d", rec.Code)
+	}
+	if b := get("/display/hallway").Body.String(); !strings.Contains(b, `href="/display/manifest.webmanifest?screen=hallway"`) {
+		t.Error("page does not link its manifest")
 	}
 }

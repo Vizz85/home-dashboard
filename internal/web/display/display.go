@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -100,6 +101,7 @@ func (h *Handler) Register(mux *http.ServeMux) {
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 	mux.HandleFunc("GET /display", h.page)
 	mux.HandleFunc("GET /display/fragments/{name}", h.fragment)
+	mux.HandleFunc("GET /display/manifest.webmanifest", h.manifest) // ?screen=<id>
 	mux.HandleFunc("GET /display/{screen}", h.page)
 	mux.HandleFunc("GET /display/{screen}/fragments/{name}", h.fragment)
 	mux.HandleFunc("POST /display/errors", h.clientError)
@@ -115,6 +117,7 @@ type PageData struct {
 	Version  string
 	Timezone string  // IANA name, used by the browser clock
 	Base     string  // URL of this screen's page; fragments are below it
+	Manifest string  // URL of the web app manifest for this screen
 	TextSize float64 // multiplier applied to the root font size
 	Header   HeaderView
 	Weather  WeatherView
@@ -166,6 +169,7 @@ func (h *Handler) data(sc Screen, base string) PageData {
 		Version:  h.Version,
 		Timezone: h.Location.String(),
 		Base:     base,
+		Manifest: manifestURL(base),
 		TextSize: sc.TextSize,
 		Header:   v.header(),
 		Weather:  v.weather(f, ok, h.Weather.Status()),
@@ -257,6 +261,35 @@ func (h *Handler) fragment(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// manifest lets a browser add the display to the home screen as an app that
+// opens full screen, without address bar (Chrome on Android: menu > Add to
+// home screen). Each screen profile gets its own start address.
+func (h *Handler) manifest(w http.ResponseWriter, r *http.Request) {
+	start, name := "/display", "Casa"
+	if id := r.URL.Query().Get("screen"); id != "" {
+		if _, ok := h.Screens[id]; !ok {
+			http.NotFound(w, r)
+			return
+		}
+		start, name = "/display/"+id, "Casa · "+id
+	}
+	w.Header().Set("Content-Type", "application/manifest+json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"name": name, "short_name": name, "lang": "it",
+		"start_url": start, "scope": start, "id": start,
+		"display": "fullscreen", "orientation": "any",
+		"background_color": "#0e1014", "theme_color": "#0e1014",
+		"icons": []map[string]string{{"src": "/app/static/icon.svg", "sizes": "any", "type": "image/svg+xml"}},
+	})
+}
+
+func manifestURL(base string) string {
+	if id, ok := strings.CutPrefix(base, "/display/"); ok {
+		return "/display/manifest.webmanifest?screen=" + url.QueryEscape(id)
+	}
+	return "/display/manifest.webmanifest"
 }
 
 // clientError logs a JavaScript error reported by a display page, so that
