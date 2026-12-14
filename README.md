@@ -97,7 +97,7 @@ All screens update together.
 
 - Raspberry Pi 4 Model B (1 GB is enough), Raspberry Pi OS Lite 64-bit, headless,
   on a network cable
-- Screens: an Android tablet with a kiosk browser (e.g. Fully Kiosk Browser)
+- Screens: an Android tablet with Chrome full screen (added to the home screen)
   over Wi-Fi, or any other browser
 
 Setup and updates: [docs/raspberry-pi.md](docs/raspberry-pi.md) for the Pi,

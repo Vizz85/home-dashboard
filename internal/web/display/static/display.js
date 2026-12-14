@@ -134,6 +134,25 @@
   window.addEventListener("error", (ev) => report(ev.message, ev.filename, ev.lineno));
   window.addEventListener("unhandledrejection", (ev) => report("unhandled rejection: " + (ev.reason && ev.reason.message || ev.reason), "", 0));
 
+  // Keep the screen on while the page is visible. Browsers allow this only
+  // on HTTPS or on addresses marked as secure (see docs/tablet.md); without
+  // it Android's "Stay awake while charging" does the same.
+  async function keepAwake() {
+    if (!("wakeLock" in navigator) || document.hidden) return;
+    try { await navigator.wakeLock.request("screen"); } catch (_) { /* not allowed here */ }
+  }
+  keepAwake();
+  document.addEventListener("visibilitychange", keepAwake);
+
+  // In a normal browser tab a tap switches to full screen (the address bar
+  // disappears). Installed to the home screen the page is full screen anyway.
+  document.addEventListener("click", () => {
+    const el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen && !matchMedia("(display-mode: fullscreen)").matches) {
+      el.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+    }
+  });
+
   tick();
   setInterval(tick, 1000);
   // "In corso", "tra 25 min" and the lists depend on the time, not only on changes.

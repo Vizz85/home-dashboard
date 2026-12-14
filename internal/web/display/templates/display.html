@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Home Dashboard</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="/app/static/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="{{.Manifest}}">
+<meta name="theme-color" content="#0e1014">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="/static/display.css?v={{.Version}}">
 </head>
 <body data-version="{{.Version}}" data-timezone="{{.Timezone}}" data-base="{{.Base}}" class="mode-{{.Agenda.Mode}}">
