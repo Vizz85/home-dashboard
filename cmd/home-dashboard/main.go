@@ -83,7 +83,11 @@ func serve(args []string, stderr io.Writer) int {
 
 	// Recent warnings and errors are also kept for the status page.
 	opts.Logs = logbuf.New(50)
-	slog.SetDefault(slog.New(logbuf.NewHandler(slog.NewTextHandler(stderr, nil), opts.Logs, slog.LevelWarn)))
+	logOut := stderr
+	if underJournald() {
+		logOut = journalWriter{stderr}
+	}
+	slog.SetDefault(slog.New(logbuf.NewHandler(slog.NewTextHandler(logOut, nil), opts.Logs, slog.LevelWarn)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
